@@ -26,19 +26,42 @@
 namespace Scarf = ScarfSparrow;
 
 
+static std::array<std::string_view,12> const note_names = {{
+  "C", "C#", "D", "D#", "E", "F",
+  "F#", "G", "G#", "A", "A#", "B"
+}};
+
+
 class BarNode : public Scarf::Node
 {
+public:
+  struct Result
+  {
+    unsigned long attempts = 0;
+    unsigned long correct = 0;
+  };
+
 private:
   struct Note
   {
     unsigned long deadline;
     short note;
   };
+  std::mt19937 twister;
+  std::uniform_int_distribution<> distro{0,11};
+  std::uniform_int_distribution<> timespans{0,500};
   std::list<Note> next_notes;
   unsigned long clock = 0;
+  bool verbose = true;
   static constexpr unsigned max_notes = 16;
+  Result grade;
   // TODO: this class with a basic window
 public:
+  BarNode()
+  {
+    std::random_device dev;
+    twister.seed(dev());
+  }
   unsigned countInputs() const noexcept override { return 1; }
   Scarf::PortInfo describeInput(unsigned i) const noexcept override
   {
@@ -72,9 +95,18 @@ protected:
       // Compare to next note.
       if (next_notes.empty())
         continue;
-      if ((value - next_notes.front().note) % 12 == 0)
+      auto& front = next_notes.front();
+      if ((value - front.note) % 12 == 0)
       {
         output[i] = x;
+        grade.correct += 1;
+        grade.attempts += 1;
+        next_notes.pop_front();
+      }
+      else if ((i + clock) - front.deadline < std::numeric_limits<long>::max())
+      {
+        // Note expired.
+        grade.attempts += 1;
         next_notes.pop_front();
       }
     }
@@ -88,7 +120,9 @@ private:
     auto const it = std::remove_if(next_notes.begin(), next_notes.end(), [clock=this->clock](Note const& note) {
       return (clock - note.deadline) >= std::numeric_limits<long>::max();
     });
+    std::size_t const old_size = next_notes.size();
     next_notes.erase(it, next_notes.end());
+    grade.attempts += (next_notes.size() - old_size);
     unsigned long next_deadline = clock + info.hz;
     // Ensure new notes follow existing notes.
     if (!next_notes.empty())
@@ -99,7 +133,13 @@ private:
     }
     for (std::size_t i = next_notes.size(); i < max_notes; ++i)
     {
-      // TODO: add notes
+      auto const raw_note = distro(twister);
+      auto const raw_delay = timespans(twister);
+      auto const delay = raw_delay * info.hz / 1000;
+      next_deadline += delay;
+      next_notes.emplace_back(Note{ next_deadline, static_cast<short>(raw_note) });
+      if (verbose)
+        std::cerr << "note " << note_names.at(raw_note) << std::endl;
     }
   }
 };
