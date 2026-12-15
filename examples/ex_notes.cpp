@@ -111,6 +111,11 @@ protected:
       auto x = input[i];
       if (x == 0)
         continue;
+      else if ((x >> 12) != 9)
+      {
+        output[i] = x;
+        continue;
+      }
       auto value = static_cast<int>(x&255u);
       // Compare to next note.
       if (next_notes.empty())
@@ -158,7 +163,7 @@ private:
     for (std::size_t i = next_notes.size(); i < max_notes; ++i)
     {
       auto const raw_note = distro(twister);
-      auto const raw_delay = timespans(twister);
+      auto const raw_delay = timespans(twister) + 25;
       auto const delay = raw_delay * info.hz / 100;
       next_deadline += delay;
       next_notes.emplace_back(Note{ next_deadline, static_cast<short>(raw_note) });
@@ -246,7 +251,7 @@ void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
   ALLEGRO_BITMAP* const back = al_get_backbuffer(win);
   if (!back)
     return;
-  al_set_target_bitmap(back);
+  al_set_target_backbuffer(win);
   al_clear_to_color(al_map_rgb(191, 191, 191));
   int const width = al_get_bitmap_width(back);
   int const height = al_get_bitmap_height(back);
@@ -395,7 +400,7 @@ int remain(int argc, char **argv)
     }
     done = graph.done();
 
-    if (al_get_time() >= window_deadline)
+    if (al_get_time() >= window_deadline && al_event_queue_is_empty(q.get()))
     {
       window_deadline = al_get_time() + 1.0/30.0;
       redraw_window(win.get(), bar_ptr);
