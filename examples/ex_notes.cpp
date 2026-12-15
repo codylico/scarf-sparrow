@@ -110,7 +110,7 @@ protected:
         next_notes.pop_front();
       }
     }
-    backfill(info, inputs.size());
+    backfill(info, input.size());
   }
 private:
   void backfill(Scarf::SampleInfo const& info, std::size_t samples)
@@ -118,7 +118,10 @@ private:
     // Clear out old notes.
     clock += samples;
     auto const it = std::remove_if(next_notes.begin(), next_notes.end(), [clock=this->clock](Note const& note) {
-      return (clock - note.deadline) >= std::numeric_limits<long>::max();
+      bool const cancel = (clock - note.deadline) < std::numeric_limits<long>::max();
+      if (cancel)
+        std::cerr << "{cancelled " << note_names.at(note.note) << '}' << std::endl;
+      return cancel;
     });
     std::size_t const old_size = next_notes.size();
     next_notes.erase(it, next_notes.end());
@@ -135,7 +138,7 @@ private:
     {
       auto const raw_note = distro(twister);
       auto const raw_delay = timespans(twister);
-      auto const delay = raw_delay * info.hz / 1000;
+      auto const delay = raw_delay * info.hz / 100;
       next_deadline += delay;
       next_notes.emplace_back(Note{ next_deadline, static_cast<short>(raw_note) });
       if (verbose)
