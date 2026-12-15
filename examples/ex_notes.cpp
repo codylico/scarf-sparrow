@@ -11,6 +11,7 @@
 #include "../src/core/dimmer.hpp"
 #include <allegro5/allegro.h>
 #include <allegro5/allegro_audio.h>
+#include <allegro5/allegro_primitives.h>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -31,6 +32,15 @@ static std::array<std::string_view,12> const note_names = {{
   "F#", "G", "G#", "A", "A#", "B"
 }};
 
+
+struct DisplayClosure
+{
+  void operator()(ALLEGRO_DISPLAY* disp) noexcept
+  {
+    if (disp)
+      al_destroy_display(disp);
+  }
+};
 
 class BarNode : public Scarf::Node
 {
@@ -147,7 +157,18 @@ private:
   }
 };
 
-int main(int argc, char **argv)
+void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
+{
+  ALLEGRO_BITMAP* const back = al_get_backbuffer(win);
+  if (!back)
+    return;
+  al_clear_to_color(al_map_rgb(191, 191, 191));
+  int const width = al_get_bitmap_width(back);
+  int const height = al_get_bitmap_height(back);
+  al_flip_display();
+}
+
+int remain(int argc, char **argv)
 {
   constexpr unsigned batch_size = 512;
   constexpr unsigned concurrency = 8;
@@ -178,6 +199,8 @@ int main(int argc, char **argv)
     return EXIT_FAILURE;
   }
 
+  al_install_keyboard();
+
   auto pad = std::make_unique<Scarf::MidiPadNode>(device_name, batch_size);
 
   auto const q = Scarf::util_makeEventQueue();
@@ -197,8 +220,10 @@ int main(int argc, char **argv)
 
 
   // Make the graph.
+  auto bar = std::make_unique<BarNode>();
+  auto const bar_ptr = bar.get();
   graph.addNode(std::move(pad), "pad");
-  graph.addNode(std::make_unique<BarNode>(), "barrier");
+  graph.addNode(std::move(bar), "barrier");
   graph.addNode(std::make_unique<Scarf::SawNode>(), "saw");
   graph.addNode(std::make_unique<Scarf::DimmerNode>(1.0f/concurrency, 0.f, mono_mode), "dimmer");
   auto const stream_ptr = stream->get();
@@ -215,9 +240,48 @@ int main(int argc, char **argv)
     return EXIT_FAILURE;
   }
 
+  // Create the window.
+  al_set_new_display_flags(ALLEGRO_WINDOWED);
+  //al_set_new_display_option(ALLEGRO_COMPATIBLE_DISPLAY, true, ALLEGRO_REQUIRE);
+  std::unique_ptr<ALLEGRO_DISPLAY, DisplayClosure> win;
+  win.reset(al_create_display(300, 300));
+  al_register_event_source(q.get(), al_get_display_event_source(win.get()));
+
   // Event loop.
-  Scarf::util_runEventQueue(graph, q.get(), stream_ptr);
+  bool done = false, closed = false;
+  double window_deadline = al_get_time() + 1.0/30.0;
+  while (!(done || closed))
+  {
+    ALLEGRO_EVENT ev = {};
+    al_wait_for_event_timed(q.get(), &ev, window_deadline - al_get_time());
+    switch (ev.type)
+    {
+    case ALLEGRO_EVENT_AUDIO_STREAM_FRAGMENT:
+      {
+        // If no stream given, just blindly fill one fragment.
+        unsigned const fragment_count = (stream_ptr ? al_get_available_audio_stream_fragments(stream_ptr) : 1);
+        for (unsigned j = 0; j < fragment_count; ++j)
+          graph.step();
+      }
+      break;
+    case ALLEGRO_EVENT_DISPLAY_CLOSE:
+      closed = true;
+      break;
+    }
+    done = graph.done();
+
+    if (al_get_time() >= window_deadline)
+    {
+      window_deadline = al_get_time() + 1.0/30.0;
+      redraw_window(win.get(), bar_ptr);
+    }
+  }
   std::cerr << "Done." << std::endl;
   return EXIT_SUCCESS;
 
+}
+
+int main(int argc, char** argv)
+{
+  return al_run_main(argc, argv, remain);
 }
