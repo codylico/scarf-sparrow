@@ -162,9 +162,21 @@ void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
   ALLEGRO_BITMAP* const back = al_get_backbuffer(win);
   if (!back)
     return;
+  al_set_target_bitmap(back);
   al_clear_to_color(al_map_rgb(191, 191, 191));
   int const width = al_get_bitmap_width(back);
   int const height = al_get_bitmap_height(back);
+  float const bar_mark = static_cast<float>(std::min<int>(width / 5, 100));
+  auto const black = al_map_rgb(0, 0, 0);
+  al_draw_line(bar_mark, 0, bar_mark, height, black, 2);
+
+  // Draw the staff.
+  auto const note_height = height / 11.0f;
+  for (int i = 0; i < 5; ++i)
+  {
+    auto const staff_mark = 0.5f * height + (i - 2.0f)*note_height;
+    al_draw_line(0, staff_mark, width, staff_mark, black, 1);
+  }
   al_flip_display();
 }
 
@@ -196,6 +208,11 @@ int remain(int argc, char **argv)
   if (!al_install_audio())
   {
     std::cerr << "Failed to install audio." << std::endl;
+    return EXIT_FAILURE;
+  }
+  if (!al_init_primitives_addon())
+  {
+    std::cerr << "Failed to install primitives." << std::endl;
     return EXIT_FAILURE;
   }
 
@@ -241,8 +258,8 @@ int remain(int argc, char **argv)
   }
 
   // Create the window.
-  al_set_new_display_flags(ALLEGRO_WINDOWED);
-  //al_set_new_display_option(ALLEGRO_COMPATIBLE_DISPLAY, true, ALLEGRO_REQUIRE);
+  al_set_new_display_flags(ALLEGRO_WINDOWED | ALLEGRO_RESIZABLE);
+  al_set_new_display_option(ALLEGRO_COMPATIBLE_DISPLAY, true, ALLEGRO_REQUIRE);
   std::unique_ptr<ALLEGRO_DISPLAY, DisplayClosure> win;
   win.reset(al_create_display(300, 300));
   al_register_event_source(q.get(), al_get_display_event_source(win.get()));
@@ -266,6 +283,9 @@ int remain(int argc, char **argv)
       break;
     case ALLEGRO_EVENT_DISPLAY_CLOSE:
       closed = true;
+      break;
+    case ALLEGRO_EVENT_DISPLAY_RESIZE:
+      al_acknowledge_resize(win.get());
       break;
     }
     done = graph.done();
