@@ -65,6 +65,7 @@ private:
   bool verbose = true;
   static constexpr unsigned max_notes = 16;
   Result grade;
+  unsigned hz = 8000;
   // TODO: this class with a basic window
 public:
   BarNode()
@@ -88,6 +89,15 @@ public:
   Scarf::NodeEndMark endOfOutput() const noexcept override
   {
     return Scarf::NodeEndMark::Unknown;
+  }
+
+  std::list<Note> const& currentNotes() const noexcept
+  {
+    return next_notes;
+  }
+  double x(Note const& note) const noexcept
+  {
+    return static_cast<double>(static_cast<long>(note.deadline - clock)) / hz;
   }
 protected:
   unsigned do_run(std::vector<Scarf::PortInput> const& inputs, std::vector<Scarf::PortOutput> const& outputs,
@@ -126,6 +136,7 @@ private:
   void backfill(Scarf::SampleInfo const& info, std::size_t samples)
   {
     // Clear out old notes.
+    hz = (info.hz ? info.hz : 1);
     clock += samples;
     auto const it = std::remove_if(next_notes.begin(), next_notes.end(), [clock=this->clock](Note const& note) {
       bool const cancel = (clock - note.deadline) < std::numeric_limits<long>::max();
@@ -157,6 +168,61 @@ private:
   }
 };
 
+enum class Marker : signed char
+{
+  None = -2,
+  Flat = -1,
+  Natural = 0,
+  Sharp = +1
+};
+
+static constexpr int marker_apply(int note, Marker mark) noexcept
+{
+  return (static_cast<unsigned>(mark) & 1) ? static_cast<int>(mark) + note : note;
+}
+
+struct Positional
+{
+  int staff_gap = 0;
+  Marker mark = {};
+};
+
+struct Key
+{
+  int home = 0;
+  std::array<Marker, 7> sig = {};
+  static constexpr std::array<unsigned char, 7> Naturals = {{0,2,4,5,7,9,11}};
+  Marker lean = Marker::Sharp;
+  Positional point(int note) noexcept;
+};
+
+Positional Key::point(int full_note) noexcept
+{
+  int distance = 2;
+  int const note = full_note%12;
+  int const octave = full_note/12 - home/12;
+  Positional out;
+  for (std::size_t i = 0; i < Naturals.size(); ++i)
+  {
+    int const renote = marker_apply(Naturals[i], sig[i]);
+    int const oldnote = Naturals[i];
+    int const step_distance = note - oldnote;
+    if (note == renote)
+    {
+      out.staff_gap = static_cast<int>(i) - 2 + 7*octave;
+      out.mark = Marker::None;
+      return out;
+    }
+    else if (step_distance < distance)
+    {
+      distance = step_distance;
+      out.staff_gap = static_cast<int>(i) - 2 + 7*octave;
+      out.mark = static_cast<Marker>(step_distance);
+    }
+  }
+  return out;
+}
+
 void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
 {
   ALLEGRO_BITMAP* const back = al_get_backbuffer(win);
@@ -169,14 +235,34 @@ void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
   float const bar_mark = static_cast<float>(std::min<int>(width / 5, 100));
   auto const black = al_map_rgb(0, 0, 0);
   al_draw_line(bar_mark, 0, bar_mark, height, black, 2);
+  Key key_of_c;
 
   // Draw the staff.
-  auto const note_height = height / 11.0f;
+  auto const staff_height = height / 11.0f;
+  auto const note_height = 0.75 * staff_height;
   for (int i = 0; i < 5; ++i)
   {
-    auto const staff_mark = 0.5f * height + (i - 2.0f)*note_height;
+    auto const staff_mark = 0.5f * height + (2.0f - i)*staff_height;
     al_draw_line(0, staff_mark, width, staff_mark, black, 1);
   }
+
+  // Draw the notes.
+  auto const note_width = note_height*1.125f;
+  for (auto const& notes : bar_ptr->currentNotes())
+  {
+    auto const prepos = key_of_c.point(notes.note);
+    auto const x_pos = bar_ptr->x(notes) * staff_height * 2.0f + bar_mark;
+    auto const y_pos = 0.5f * height + (2.0f - prepos.staff_gap * 0.5f)*staff_height;
+    float real_staff = y_pos;
+    if (prepos.staff_gap % 2 != 0)
+    {
+      real_staff += ((y_pos > 0.5f * height) ? -0.5f : 0.5f)*staff_height;
+    }
+    al_draw_rectangle(x_pos - 0.5f*note_width, static_cast<float>(y_pos) - 0.5f*note_height,
+      x_pos + 0.5f*note_width, static_cast<float>(y_pos) + 0.5f*note_height, black, 4);
+    al_draw_line(x_pos - 0.75f*note_width, real_staff, x_pos + 0.75f*note_width, real_staff, black, 1);
+  }
+
   al_flip_display();
 }
 
@@ -266,7 +352,7 @@ int remain(int argc, char **argv)
 
   // Event loop.
   bool done = false, closed = false;
-  double window_deadline = al_get_time() + 1.0/30.0;
+  double window_deadline = al_get_time() + 1.0/60.0;
   while (!(done || closed))
   {
     ALLEGRO_EVENT ev = {};
