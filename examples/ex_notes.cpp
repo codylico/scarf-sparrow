@@ -213,7 +213,7 @@ Positional Key::point(int full_note) noexcept
       out.mark = Marker::None;
       return out;
     }
-    else if (step_distance < distance)
+    else if (std::abs(step_distance) < distance)
     {
       distance = step_distance;
       out.staff_gap = static_cast<int>(i) - 2 + 7*octave;
