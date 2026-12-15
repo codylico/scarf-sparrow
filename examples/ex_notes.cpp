@@ -223,6 +223,24 @@ Positional Key::point(int full_note) noexcept
   return out;
 }
 
+void redraw_marker(Marker mark, float x_pos, float y_pos, float scale)
+{
+  auto const blue = al_map_rgb(0, 0, 127);
+  auto const half = 0.5f * scale;
+  auto const threeq = 0.75f * scale;
+  switch (mark)
+  {
+  case Marker::Sharp:
+    al_draw_line(x_pos - threeq, y_pos - 0.5f*half, x_pos, y_pos - 0.5f*half, blue, 2);
+    al_draw_line(x_pos - threeq, y_pos + 0.5f*half, x_pos, y_pos + 0.5f*half, blue, 2);
+    al_draw_line(x_pos - 0.5f*threeq, y_pos - threeq, x_pos - 0.75f*threeq, y_pos + threeq, blue, 2);
+    al_draw_line(x_pos - 0.25f*threeq, y_pos - threeq, x_pos - 0.5f*threeq, y_pos + threeq, blue, 2);
+    break;
+  default:
+    return;
+  }
+}
+
 void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
 {
   ALLEGRO_BITMAP* const back = al_get_backbuffer(win);
@@ -261,6 +279,7 @@ void redraw_window(ALLEGRO_DISPLAY* win, BarNode* bar_ptr)
     al_draw_rectangle(x_pos - 0.5f*note_width, static_cast<float>(y_pos) - 0.5f*note_height,
       x_pos + 0.5f*note_width, static_cast<float>(y_pos) + 0.5f*note_height, black, 4);
     al_draw_line(x_pos - 0.75f*note_width, real_staff, x_pos + 0.75f*note_width, real_staff, black, 1);
+    redraw_marker(prepos.mark, x_pos - 0.75f*note_width, y_pos, staff_height);
   }
 
   al_flip_display();
