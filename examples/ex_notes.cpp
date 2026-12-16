@@ -381,7 +381,9 @@ int remain(int argc, char **argv)
   while (!(done || closed))
   {
     ALLEGRO_EVENT ev = {};
-    al_wait_for_event_timed(q.get(), &ev, window_deadline - al_get_time());
+    double const now = al_get_time();
+    double const lower = (window_deadline >= now ? window_deadline - now : 0.0);
+    al_wait_for_event_timed(q.get(), &ev, lower);
     switch (ev.type)
     {
     case ALLEGRO_EVENT_AUDIO_STREAM_FRAGMENT:
