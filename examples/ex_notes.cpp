@@ -136,6 +136,7 @@ protected:
       }
     }
     backfill(info, input.size());
+    return static_cast<unsigned>(output.size());
   }
 private:
   void backfill(Scarf::SampleInfo const& info, std::size_t samples)
