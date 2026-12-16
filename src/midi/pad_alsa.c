@@ -35,49 +35,6 @@ struct ssmidi_pad_alsa
 	uint64_t first_stamp;
 };
 
-#if 0
-static void ssmidi_pad_notify_osx(struct MIDINotification const* notif, void *pad_ptr)
-{
-  struct SSMIDI_PAD* const pad = (struct SSMIDI_PAD*)pad_ptr;
-  if (notif->messageID == kMIDIMsgObjectRemoved)
-  {
-	fprintf(stderr, "uh oh.");
-  }
-  else if (notif->messageID == kMIDIMsgObjectAdded)
-  {
-	fprintf(stderr, "hey.");
-  }
-}
-
-static void ssmidi_pad_add_packet(struct ssmidi_pad_alsa* pad, MIDIEventPacket const* pack)
-{
-  size_t const max_words = sizeof(pack->words)/sizeof(UInt32);
-  unsigned sz = (pack->wordCount < max_words
-	? offsetof(MIDIEventPacket, words) + sizeof(UInt32)*pack->wordCount : sizeof(MIDIEventPacket));
-  unsigned wpos = atomic_load_explicit(&pad->packet_wpos, memory_order_acquire);
-  unsigned rpos = atomic_load_explicit(&pad->packet_rpos, memory_order_acquire);
-  if ((wpos - rpos) < SSMIDI_PAD_RING_SIZE)
-  {
-	memset(&pad->packets[wpos&SSMIDI_PAD_RING_MASK], 0, sizeof(MIDIEventPacket));
-	memcpy(&pad->packets[wpos&SSMIDI_PAD_RING_MASK], pack, sz);
-	atomic_fetch_add_explicit(&pad->packet_wpos, 1, memory_order_release);
-  }
-}
-
-static int ssmidi_pad_get_packet(struct ssmidi_pad_alsa* pad, MIDIEventPacket* pack)
-{
-  unsigned wpos = atomic_load_explicit(&pad->packet_wpos, memory_order_acquire);
-  unsigned rpos = atomic_load_explicit(&pad->packet_rpos, memory_order_acquire);
-  if ((wpos - rpos) > 0)
-  {
-	unsigned const read_anchor = atomic_fetch_add_explicit(&pad->packet_rpos, 1, memory_order_acquire);
-	memcpy(pack, &pad->packets[read_anchor&SSMIDI_PAD_RING_MASK], sizeof(MIDIEventPacket));
-	return 1;
-  }
-  return 0;
-}
-#endif //0
-
 static unsigned ssmidi_decode_timestamp(struct ssmidi_pad_alsa* pad, snd_seq_timestamp_t const* ts)
 {
 	return (unsigned)(((ts->time.tv_sec & 0xFFFFu) << 16)
