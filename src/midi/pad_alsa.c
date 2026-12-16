@@ -20,8 +20,6 @@ enum ssmidi_pad_const
 struct ssmidi_pad_alsa
 {
 	struct SSMIDI_PAD base;
-	ALLEGRO_MUTEX* alsa_mx;
-	ALLEGRO_COND* alsa_cond;
 	snd_seq_t* client;
 	int in_port;
 	int in_queue;
@@ -78,11 +76,9 @@ void* ssmidi_pad_worker_alsa(ALLEGRO_THREAD *th, void *pad_ptr)
 	struct ssmidi_pad_alsa* const pad = (struct ssmidi_pad_alsa*)pad_ptr;
 	int res = 0;
 	snd_seq_addr_t sink_addr = {0};
-	al_lock_mutex(pad->alsa_mx);
 	res = snd_seq_open(&pad->client, "default", SND_SEQ_OPEN_INPUT, 0);
 	if (res < 0)
 	{
-		al_unlock_mutex(pad->alsa_mx);
 		return NULL;
 	}
 	sink_addr.client = (unsigned char)snd_seq_client_id(pad->client);
@@ -100,18 +96,12 @@ void* ssmidi_pad_worker_alsa(ALLEGRO_THREAD *th, void *pad_ptr)
 		snd_seq_port_info_set_type(info, SND_SEQ_PORT_TYPE_MIDI_GENERIC);
 		pad->in_port = snd_seq_create_port(pad->client, info);
 		if (pad->in_port < 0)
-		{
-			al_unlock_mutex(pad->alsa_mx);
 			return NULL;
-		}
 	}
 	sink_addr.port = (unsigned char)pad->in_port;
 	pad->in_queue = snd_seq_alloc_named_queue(pad->client, "ScarfSparrow MIDI Queue");
 	if (pad->in_queue < 0)
-	{
-		al_unlock_mutex(pad->alsa_mx);
 		return NULL;
-	}
 	res = snd_seq_poll_descriptors_count(pad->client, POLLIN);
 	fprintf(stderr, "poll count: %i\n", res);
 	pad->poll_table = calloc(res, sizeof(struct pollfd));
@@ -120,10 +110,7 @@ void* ssmidi_pad_worker_alsa(ALLEGRO_THREAD *th, void *pad_ptr)
 
 	// Parse the source address.
 	if (snd_seq_parse_address(pad->client, &pad->src_addr, pad->base.addr) < 0)
-	{
-		al_unlock_mutex(pad->alsa_mx);
 		return NULL;
-	}
 	fprintf(stderr, "addr: %u %u\n", pad->src_addr.client, pad->src_addr.port);
 
 	// Connect.
@@ -136,10 +123,7 @@ void* ssmidi_pad_worker_alsa(ALLEGRO_THREAD *th, void *pad_ptr)
 		snd_seq_port_subscribe_set_queue(subs, pad->in_queue);
 		snd_seq_port_subscribe_set_time_update(subs, 1);
 		if (snd_seq_subscribe_port(pad->client, subs) < 0)
-		{
-			al_unlock_mutex(pad->alsa_mx);
 			return NULL;
-		}
 	}
 	snd_seq_start_queue(pad->client, pad->in_queue, NULL);
 	snd_seq_drain_output(pad->client);
@@ -178,7 +162,6 @@ void* ssmidi_pad_worker_alsa(ALLEGRO_THREAD *th, void *pad_ptr)
 			al_emit_user_event(&pad->base.event_source, &ev, NULL);
 		}
 	}
-	al_unlock_mutex(pad->alsa_mx);
 	return NULL;
 }
 
@@ -190,13 +173,6 @@ int ssmidi_init_pad(struct SSMIDI_PAD* pad, char const* addr)
 	expad->in_queue = -1;
 	pad->addr = strdup(addr);
 	if (!pad->addr)
-	{
-		ssmidi_fast_pad_cleanup(pad);
-		return 0;
-	}
-	expad->alsa_cond = al_create_cond();
-	expad->alsa_mx = al_create_mutex();
-	if (!(expad->alsa_cond && expad->alsa_mx))
 	{
 		ssmidi_fast_pad_cleanup(pad);
 		return 0;
@@ -222,10 +198,7 @@ void ssmidi_fast_pad_cleanup(struct SSMIDI_PAD* pad)
   struct ssmidi_pad_alsa* const expad = (struct ssmidi_pad_alsa*)pad;
   if (pad->worker)
   {
-	al_lock_mutex(expad->alsa_mx);
 	al_set_thread_should_stop(pad->worker);
-	al_signal_cond(expad->alsa_cond);
-	al_unlock_mutex(expad->alsa_mx);
 	al_destroy_thread(pad->worker);
   }
   free(pad->addr);
@@ -249,8 +222,6 @@ void ssmidi_fast_pad_cleanup(struct SSMIDI_PAD* pad)
 	snd_seq_close(expad->client);
 	expad->client = NULL;
   }
-  al_destroy_cond(expad->alsa_cond);
-  al_destroy_mutex(expad->alsa_mx);
 }
 
 struct SSMIDI_PAD* ssmidi_pad_os_alloc(void)
