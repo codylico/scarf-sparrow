@@ -38,3 +38,7 @@ target_link_libraries(scarfsparrow_ex_graphpad
 add_executable(scarfsparrow_ex_notes "ex_notes.cpp")
 target_link_libraries(scarfsparrow_ex_notes
   PUBLIC scarfsparrow_allegro scarfsparrow_core scarfsparrow_midi AllegroBox)
+
+add_executable(scarfsparrow_ex_freeverb "ex_freeverb.cpp")
+target_link_libraries(scarfsparrow_ex_freeverb
+  PUBLIC scarfsparrow_allegro scarfsparrow_fx scarfsparrow_core scarfsparrow_midi AllegroBox)
