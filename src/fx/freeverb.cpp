@@ -64,8 +64,8 @@ namespace ScarfSparrow::Fx {
     // Transfer to slide in.
     for (std::size_t i = 0; i < truncate; ++i)
     {
-      slide_in[i] = sampleToUnit(inputL[i]);
-      slide_in[i+1] = sampleToUnit(inputR[i]);
+      slide_in[i*2] = sampleToUnit(inputL[i]);
+      slide_in[i*2+1] = sampleToUnit(inputR[i]);
     }
     // Run the model.
     model->processreplace(&slide_in[0], &slide_in[1], &slide_out[0], &slide_out[1], truncate, 2);
@@ -74,8 +74,8 @@ namespace ScarfSparrow::Fx {
     auto& outputR = outputs.at(1);
     for (std::size_t i = 0; i < truncate; ++i)
     {
-      outputL[i] = sampleFromUnit(slide_out[i]);
-      outputR[i] = sampleFromUnit(slide_out[i+1]);
+      outputL[i] = sampleFromUnit(slide_out[i*2]);
+      outputR[i] = sampleFromUnit(slide_out[i*2+1]);
     }
     return static_cast<unsigned>(truncate);
   }

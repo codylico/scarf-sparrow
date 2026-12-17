@@ -82,7 +82,7 @@ int main(int argc, char**argv)
   graph.connect({"pad", 0}, {"polyphony",0});
   graph.connect({"pad", 1}, {"polyphony",1});
   graph.connect({"sum_left", 0}, {"al_out",0});
-  graph.connect({"sum_right", 1}, {"al_out",1});
+  graph.connect({"sum_right", 0}, {"al_out",1});
   for (unsigned j = 0; j < concurrency; ++j)
   {
     auto saw_name = "saw_" + std::to_string(j);
