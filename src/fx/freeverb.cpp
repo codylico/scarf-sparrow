@@ -54,6 +54,7 @@ namespace ScarfSparrow::Fx {
       model->setwidth(static_cast<float>(it->second.number_value()));
     if (auto const it = obj.find("mode"); it != obj.end())
       model->setmode(static_cast<float>(it->second.number_value()));
+    return true;
   }
   unsigned FreeverbNode::do_run(std::vector<PortInput> const& inputs, std::vector<PortOutput> const& outputs,
       SampleInfo const& info) noexcept
