@@ -4,6 +4,7 @@
 namespace ScarfSparrow::Flac
 {
   static constexpr std::array<unsigned char, 4> signature = {{0x66, 0x4C, 0x61, 0x43}};
+  static constexpr unsigned streamInfoLength = 34;
 
 #pragma region "ScarfSparrow/Flac/Parser / namespace-local"
   void parser_sync(Parser& parser, unsigned char const* ptr, std::size_t len)
@@ -17,7 +18,7 @@ namespace ScarfSparrow::Flac
     switch (stash & 127u)
     {
     case 0:
-      return (length == 22 ? State::StreamMeta : State::Broken);
+      return (length == streamInfoLength ? State::StreamMeta : State::Broken);
     case 3:
       return State::SeekInfo;
     case 127:
@@ -98,7 +99,7 @@ namespace ScarfSparrow::Flac
         break;
       case State::StreamMeta:
         parser_metastore(parser, ptr[i]);
-        if (parser.pos >= 22)
+        if (parser.pos >= streamInfoLength)
         {
           auto& info = parser.info;
           info.min_block = static_cast<unsigned short>((parser.stash[0] << 8) | parser.stash[1]);
@@ -119,7 +120,7 @@ namespace ScarfSparrow::Flac
         parser.pos += 1;
         if (parser.pos >= parser.length)
         {
-          \
+          parser.state = (parser.metalast ? State::Sync : State::MetaHeader);
         }
         break;
       case State::Sync:

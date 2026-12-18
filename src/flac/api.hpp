@@ -27,11 +27,11 @@ namespace ScarfSparrow::Flac
   {
     unsigned short min_block = 16;
     unsigned short max_block = 65535;
+    unsigned char channels = 1;
+    unsigned char sample_bits = 16;
     unsigned min_frame = 0;
     unsigned max_frame = 0;
     unsigned hz = 0;
-    unsigned char channels = 1;
-    unsigned char sample_bits = 16;
     std::size_t sample_total = 0;
     std::array<unsigned char, 16> md5 = {};
     std::string md5_string() const;

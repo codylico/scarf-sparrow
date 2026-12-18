@@ -36,8 +36,8 @@ bool get_flac_info(std::string const& fn)
   std::cout << "\tmin_frame: " << info.min_frame << std::endl;
   std::cout << "\tmax_frame: " << info.max_frame << std::endl;
   std::cout << "\thz: " << info.hz << std::endl;
-  std::cout << "\tchannels: " << info.channels << std::endl;
-  std::cout << "\tsample_bits: " << info.sample_bits << std::endl;
+  std::cout << "\tchannels: " << static_cast<unsigned>(info.channels) << std::endl;
+  std::cout << "\tsample_bits: " << static_cast<unsigned>(info.sample_bits) << std::endl;
   std::cout << "\tsample_total: " << info.sample_total << std::endl;
   if (info.hz > 0 && info.sample_total > 0)
     std::cout << "\tseconds: " << info.sample_total / static_cast<double>(info.hz) << std::endl;
