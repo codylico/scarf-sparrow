@@ -1,0 +1,48 @@
+
+#pragma once
+
+#include <array>
+
+namespace ScarfSparrow::Flac
+{
+  using SampleU32 = decltype(0xFFffFFffU);
+  enum class State : unsigned char
+  {
+    /** @brief Signature. */
+    None = 0,
+    Signature = 1,
+    Sync = 2,
+    Broken = 3,
+    /** @brief Metadata block header. */
+    MetaHeader = 4,
+    StreamMeta = 5,
+    SeekInfo = 6,
+    Padding = 7,
+  };
+
+  struct StreamInfo
+  {
+    unsigned short min_block = 16;
+    unsigned short max_block = 65535;
+    unsigned min_frame = 0;
+    unsigned max_frame = 0;
+    unsigned hz = 0;
+    unsigned char channels = 1;
+    unsigned char sample_bits = 16;
+    std::size_t sample_total = 0;
+    std::array<unsigned char, 16> md5 = {};
+  };
+
+  struct Transcoder
+  {
+    State state = {};
+    bool last = false;
+    bool metalast = false;
+    unsigned pos = 0;
+    unsigned length = 0;
+    StreamInfo info;
+    /** @brief Byte position within full stream. */
+    std::size_t fullpos = 0;
+    std::array<unsigned char, 18> stash = {};
+  };
+}
