@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <string>
 #include <array>
 
 namespace ScarfSparrow::Flac
@@ -18,6 +19,8 @@ namespace ScarfSparrow::Flac
     StreamMeta = 5,
     SeekInfo = 6,
     Padding = 7,
+    /** @brief Data state boundary. */
+    Data_Line = 8,
   };
 
   struct StreamInfo
@@ -31,6 +34,7 @@ namespace ScarfSparrow::Flac
     unsigned char sample_bits = 16;
     std::size_t sample_total = 0;
     std::array<unsigned char, 16> md5 = {};
+    std::string md5_string() const;
   };
 
   struct Transcoder
