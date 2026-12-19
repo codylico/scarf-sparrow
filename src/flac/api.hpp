@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <vector>
 #include <string>
 #include <array>
 
@@ -37,6 +38,13 @@ namespace ScarfSparrow::Flac
     std::string md5_string() const;
   };
 
+  struct SeekPoint
+  {
+    std::size_t target = static_cast<std::size_t>(-1);
+    unsigned long long offset = 0;
+    unsigned short increment = 0;
+  };
+
   struct Transcoder
   {
     State state = {};
@@ -48,5 +56,6 @@ namespace ScarfSparrow::Flac
     /** @brief Byte position within full stream. */
     std::size_t fullpos = 0;
     std::array<unsigned char, 18> stash = {};
+    std::vector<SeekPoint> seeks;
   };
 }

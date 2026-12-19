@@ -42,6 +42,12 @@ bool get_flac_info(std::string const& fn)
   if (info.hz > 0 && info.sample_total > 0)
     std::cout << "\tseconds: " << info.sample_total / static_cast<double>(info.hz) << std::endl;
   std::cout << "\tmd5: " << info.md5_string() << std::endl;
+  constexpr auto Empty = static_cast<std::size_t>(-1);
+  for (auto const& point : parser.seeks)
+  {
+    std::cout << "\tseek " << (point.target == Empty ? "~" : std::to_string(point.target))
+      << " ~> " << point.offset << "+" << point.increment << std::endl;
+  }
 }
 
 int main(int argc, char **argv)

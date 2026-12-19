@@ -5,6 +5,7 @@ namespace ScarfSparrow::Flac
 {
   static constexpr std::array<unsigned char, 4> signature = {{0x66, 0x4C, 0x61, 0x43}};
   static constexpr unsigned streamInfoLength = 34;
+  static constexpr unsigned seekPointLength = 18;
 
 #pragma region "ScarfSparrow/Flac/Parser / namespace-local"
   void parser_sync(Parser& parser, unsigned char const* ptr, std::size_t len)
@@ -51,6 +52,38 @@ namespace ScarfSparrow::Flac
   unsigned parser_read24(unsigned char const* ptr) noexcept
   {
     return (ptr[0] << 16) | (ptr[1] << 8) | ptr[2];
+  }
+
+  unsigned long long parser_read64(unsigned char const* ptr) noexcept
+  {
+    return (static_cast<unsigned long long>(ptr[0]) << 56)
+      | (static_cast<unsigned long long>(ptr[1]) << 48)
+      | (static_cast<unsigned long long>(ptr[2]) << 40)
+      | (static_cast<unsigned long long>(ptr[3]) << 32)
+      | (static_cast<unsigned long>(ptr[4]) << 24)
+      | (static_cast<unsigned long>(ptr[5]) << 16)
+      | (static_cast<unsigned>(ptr[6]) << 8)
+      | ptr[7];
+  }
+  State parser_seekstore(Parser& parser, unsigned char ch)
+  {
+    if (parser.pos == 0)
+      parser.seeks.reserve(parser.length / seekPointLength);
+    unsigned const subpos = parser.pos % seekPointLength;
+    parser.stash[subpos] = ch;
+    parser.pos += 1;
+    if (subpos >= 17)
+    {
+      SeekPoint next;
+      next.target = static_cast<std::size_t>(parser_read64(&parser.stash[0]));
+      next.offset = parser_read64(&parser.stash[8]);
+      next.increment = (parser.stash[16] << 8) | parser.stash[17];
+      parser.seeks.push_back(next);
+    }
+    if (parser.pos < parser.length)
+      return State::SeekInfo;
+    parser.pos = 0;
+    return parser.metalast ? State::Sync : State::MetaHeader;
   }
 #pragma endregion
 
@@ -116,6 +149,8 @@ namespace ScarfSparrow::Flac
         }
         break;
       case State::SeekInfo:
+        parser.state = parser_seekstore(parser, ptr[i]);
+        break;
       case State::Padding:
         parser.pos += 1;
         if (parser.pos >= parser.length)
