@@ -45,7 +45,7 @@ namespace ScarfSparrow::Flac
   {
     if (parser.state == State::Broken)
       return;
-    std::size_t start = (parser.state == State::Sync ? parser_sync_scan(parser, ptr, len) : 0);
+    std::size_t const start = (parser.state == State::Sync ? parser_sync_scan(parser, ptr, len) : 0);
     for (std::size_t i = start; i < len; ++i)
     {
       switch (parser.state)
@@ -200,6 +200,7 @@ namespace ScarfSparrow::Flac
         parser.pos += 1;
         if (parser.pos >= parser.length)
         {
+          parser.pos = 0;
           parser.sync_check = {};
           parser.state = (parser.metalast ? State::Sync : State::MetaHeader);
         }
