@@ -1,5 +1,6 @@
 
 #include "parse.hpp"
+#include <utility>
 
 namespace ScarfSparrow::Flac
 {
@@ -8,10 +9,52 @@ namespace ScarfSparrow::Flac
   static constexpr unsigned seekPointLength = 18;
 
 #pragma region "ScarfSparrow/Flac/Parser / namespace-local"
+  bool parser_framePrefixSanitize(FrameInfo const& info) noexcept
+  {
+    if (info.block_size == 0 || info.hz >= 15u)
+      return false;
+    if (info.channels >= FrameChannels::MAX)
+      return false;
+    if (info.sample_bits == 3u)
+      return false;
+    return true;
+  }
+  static std::size_t parser_sync_scan(Parser& parser, unsigned char const* ptr, std::size_t len) noexcept
+  {
+    auto& sync_check = parser.sync_check;
+    for (std::size_t i = 0; i < len; ++i)
+    {
+      std::memmove(sync_check.data(), &sync_check[1], 3);
+      sync_check[3] = ptr[i];
+      if (sync_check[0] != 0xFF || (sync_check[1]&0xFE) != 0xF8 || (sync_check[3]&1u))
+        continue;
+      FrameInfo info;
+      info.block_size = (sync_check[2]>>4);
+      info.hz = (sync_check[2]&15u);
+      info.channels = static_cast<FrameChannels>(sync_check[3]>>4);
+      info.sample_bits = ((sync_check[3]>>1)&7u);
+      if (!parser_framePrefixSanitize(info))
+        continue;
+      parser.state = State::Coded;
+      parser.frame = info;
+      return i+1;
+    }
+    return len;
+  }
   void parser_sync(Parser& parser, unsigned char const* ptr, std::size_t len)
   {
     if (parser.state == State::Broken)
       return;
+    std::size_t start = (parser.state == State::Sync ? parser_sync_scan(parser, ptr, len) : 0);
+    for (std::size_t i = start; i < len; ++i)
+    {
+      switch (parser.state)
+      {
+      case State::Coded:
+        // TODO: this UTF-8 part next.
+        break;
+      }
+    }
   }
 
   State parse_stateByMetaTag(unsigned char stash, unsigned length) noexcept
@@ -46,6 +89,7 @@ namespace ScarfSparrow::Flac
     if (info.sample_bits < 4 || info.sample_bits > 32)
       return State::Broken;
     parser.pos = 0;
+    parser.sync_check = {};
     return parser.metalast ? State::Sync : State::MetaHeader;
   }
 
@@ -77,12 +121,13 @@ namespace ScarfSparrow::Flac
       SeekPoint next;
       next.target = static_cast<std::size_t>(parser_read64(&parser.stash[0]));
       next.offset = parser_read64(&parser.stash[8]);
-      next.increment = (parser.stash[16] << 8) | parser.stash[17];
+      next.frame_samples = (parser.stash[16] << 8) | parser.stash[17];
       parser.seeks.push_back(next);
     }
     if (parser.pos < parser.length)
       return State::SeekInfo;
     parser.pos = 0;
+    parser.sync_check = {};
     return parser.metalast ? State::Sync : State::MetaHeader;
   }
 #pragma endregion
@@ -155,6 +200,7 @@ namespace ScarfSparrow::Flac
         parser.pos += 1;
         if (parser.pos >= parser.length)
         {
+          parser.sync_check = {};
           parser.state = (parser.metalast ? State::Sync : State::MetaHeader);
         }
         break;

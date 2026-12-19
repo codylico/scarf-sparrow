@@ -22,6 +22,7 @@ namespace ScarfSparrow::Flac
     Padding = 7,
     /** @brief Data state boundary. */
     Data_Line = 8,
+    Coded = 9,
   };
 
   struct StreamInfo
@@ -42,7 +43,32 @@ namespace ScarfSparrow::Flac
   {
     std::size_t target = static_cast<std::size_t>(-1);
     unsigned long long offset = 0;
-    unsigned short increment = 0;
+    unsigned short frame_samples = 0;
+  };
+
+  enum class FrameChannels : unsigned char
+  {
+    Mono = 0,
+    Stereo,
+    Three,
+    Four,
+    Five,
+    Six,
+    Seven,
+    Eight,
+    LeftSide,
+    SideRight,
+    MidSide,
+    MAX
+  };
+
+  struct FrameInfo
+  {
+    unsigned short block_size = 0;
+    FrameChannels channels = {};
+    unsigned char sample_bits = 0;
+    unsigned hz = 0;
+    std::size_t coded = 0;
   };
 
   struct Transcoder
@@ -53,6 +79,7 @@ namespace ScarfSparrow::Flac
     unsigned pos = 0;
     unsigned length = 0;
     StreamInfo info;
+    FrameInfo frame;
     /** @brief Byte position within full stream. */
     std::size_t fullpos = 0;
     std::array<unsigned char, 18> stash = {};

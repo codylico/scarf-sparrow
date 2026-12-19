@@ -14,6 +14,7 @@ namespace ScarfSparrow::Flac
   struct Parser : public Transcoder
   {
     Sink* sink_ptr = nullptr;
+    std::array<unsigned char, 4> sync_check = {};
   };
 
   bool parse(Parser& parser, unsigned char const* ptr, std::size_t len);

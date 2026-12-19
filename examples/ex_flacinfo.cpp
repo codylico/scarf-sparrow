@@ -45,8 +45,10 @@ bool get_flac_info(std::string const& fn)
   constexpr auto Empty = static_cast<std::size_t>(-1);
   for (auto const& point : parser.seeks)
   {
-    std::cout << "\tseek " << (point.target == Empty ? "~" : std::to_string(point.target))
-      << " ~> " << point.offset << "+" << point.increment << std::endl;
+    if (point.target == Empty)
+      std::cout << "\tseek ~" << std::endl;
+    else
+      std::cout << "\tseek " << point.target << " ~> " << point.offset << " (" << point.frame_samples << ")" << std::endl;
   }
 }
 
