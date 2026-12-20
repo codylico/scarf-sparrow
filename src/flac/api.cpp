@@ -16,4 +16,23 @@ namespace ScarfSparrow::Flac
     }
     return out.str();
   }
+
+  std::string_view channel_to_string(FrameChannels ch) noexcept
+  {
+    switch (ch)
+    {
+    case FrameChannels::Mono: return "Mono";
+    case FrameChannels::Stereo: return "Stereo";
+    case FrameChannels::Three: return "Three";
+    case FrameChannels::Four: return "Four";
+    case FrameChannels::Five: return "Five";
+    case FrameChannels::Six: return "Six";
+    case FrameChannels::Seven: return "Seven";
+    case FrameChannels::Eight: return "Eight";
+    case FrameChannels::MidSide: return "MidSide";
+    case FrameChannels::LeftSide: return "LeftSide";
+    case FrameChannels::SideRight: return "SideRight";
+    default: return {};
+    }
+  }
 }

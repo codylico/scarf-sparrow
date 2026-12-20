@@ -46,3 +46,7 @@ target_link_libraries(scarfsparrow_ex_freeverb
 add_executable(scarfsparrow_ex_flacinfo "ex_flacinfo.cpp")
 target_link_libraries(scarfsparrow_ex_flacinfo
   PUBLIC scarfsparrow_flac)
+
+add_executable(scarfsparrow_ex_flactest "ex_flactest.cpp")
+target_link_libraries(scarfsparrow_ex_flactest
+  PUBLIC scarfsparrow_flac)

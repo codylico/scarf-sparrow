@@ -23,6 +23,11 @@ namespace ScarfSparrow::Flac
     /** @brief Data state boundary. */
     Data_Line = 8,
     Coded = 9,
+    BlockSize = 10,
+    Hertz = 11,
+    TenHertz = 12,
+    PrefixChecksum = 13,
+    SubframeInfix = 14,
   };
 
   struct StreamInfo
@@ -64,6 +69,8 @@ namespace ScarfSparrow::Flac
 
   struct FrameInfo
   {
+    /** @brief Byte position within full stream. */
+    std::size_t fullpos = static_cast<std::size_t>(-1);
     unsigned short block_size = 0;
     FrameChannels channels = {};
     unsigned char sample_bits = 0;
@@ -84,5 +91,10 @@ namespace ScarfSparrow::Flac
     std::size_t fullpos = 0;
     std::array<unsigned char, 18> stash = {};
     std::vector<SeekPoint> seeks;
+
+    bool trap() noexcept { state = State::Broken; return false; }
   };
+
+
+  std::string_view channel_to_string(FrameChannels ch) noexcept;
 }

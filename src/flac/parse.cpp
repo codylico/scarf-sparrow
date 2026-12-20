@@ -1,6 +1,9 @@
 
 #include "parse.hpp"
+#include <vector>
+#include <array>
 #include <utility>
+#include <limits>
 
 namespace ScarfSparrow::Flac
 {
@@ -8,7 +11,7 @@ namespace ScarfSparrow::Flac
   static constexpr unsigned streamInfoLength = 34;
   static constexpr unsigned seekPointLength = 18;
 
-#pragma region "ScarfSparrow/Flac/Parser / namespace-local"
+#pragma region "ScarfSparrow/Flac/Parser / static"
   bool parser_framePrefixSanitize(FrameInfo const& info) noexcept
   {
     if (info.block_size == 0 || info.hz >= 15u)
@@ -35,11 +38,182 @@ namespace ScarfSparrow::Flac
       info.sample_bits = ((sync_check[3]>>1)&7u);
       if (!parser_framePrefixSanitize(info))
         continue;
+      info.fullpos = parser.fullpos + i - 3;
       parser.state = State::Coded;
       parser.frame = info;
+      if (parser.first_frame == std::numeric_limits<std::size_t>::max())
+        parser.first_frame = info.fullpos;
       return i+1;
     }
     return len;
+  }
+
+  void parser_codedPrefix(Parser& parser, unsigned char ch)
+  {
+    if (ch < 0x80)
+    {
+      parser.length = 1;
+      parser.frame.coded = ch;
+    }
+    else if (ch < 0xC0)
+      parser.state = State::Broken;
+    else if (ch < 0xE0)
+    {
+      parser.length = 2;
+      parser.frame.coded = (ch&0x1F);
+    }
+    else if (ch < 0xF0)
+    {
+      parser.length = 3;
+      parser.frame.coded = (ch&0xF);
+    }
+    else if (ch < 0xF8)
+    {
+      parser.length = 4;
+      parser.frame.coded = (ch&0x7);
+    }
+    else if (ch < 0xFC)
+    {
+      parser.length = 5;
+      parser.frame.coded = (ch&0x3);
+    }
+    else if (ch < 0xFE)
+    {
+      parser.length = 6;
+      parser.frame.coded = (ch&0x1);
+    }
+    else if (ch < 0xFF)
+    {
+      parser.length = 7;
+      parser.frame.coded = 0;
+    }
+    else
+      parser.trap();
+    return;
+  }
+  bool parser_decodeBlockSize(Parser& parser)
+  {
+    switch (parser.frame.block_size & 15u)
+    {
+    case 0:
+      parser.trap();
+      return true;
+    case 1:
+      parser.frame.block_size = 192;
+      return true;
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+      parser.frame.block_size = (144u << parser.frame.block_size);
+      return true;
+    case 6:
+    case 7:
+      parser.length = parser.frame.block_size - 5;
+      parser.pos = 0;
+      parser.frame.block_size = 0;
+      return false;
+    default:
+      parser.frame.block_size = (1u << parser.frame.block_size);
+      return true;
+    }
+  }
+  bool parser_decodeHz(Parser& parser)
+  {
+    switch (parser.frame.hz & 15u)
+    {
+    case 0:
+      parser.frame.hz = parser.info.hz;
+      return true;
+    case 1:
+    case 2:
+      parser.frame.hz = (44100u << parser.frame.hz);
+      return true;
+    case 3:
+      parser.frame.hz = 192000u;
+      return true;
+    case 4:
+    case 5:
+      parser.frame.hz = (parser.frame.hz - 3) * 8000u;
+      return true;
+    case 6:
+      parser.frame.hz = 22050u;
+      return true;
+    case 7:
+    case 8:
+      parser.frame.hz = (parser.frame.hz - 4) * 8000u;
+      return true;
+    case 9:
+      parser.frame.hz = 44100u;
+      return true;
+    case 10:
+    case 11:
+      parser.frame.hz = 48000u << (parser.frame.hz - 10);
+      return true;
+    case 12:
+    case 13:
+    case 14:
+      parser.pos = 0;
+      parser.length = (parser.frame.hz >= 13 ? 2 : 1);
+      return false;
+    default:
+      parser.trap();
+      return true;
+    }
+  }
+  void parser_postCoded(Parser& parser)
+  {
+    switch (parser.state)
+    {
+    case State::Coded:
+      if (!parser_decodeBlockSize(parser))
+      {
+        parser.state = State::BlockSize;
+        break;
+      }
+      [[fallthrough]];
+    case State::BlockSize:
+      if (!parser_decodeHz(parser))
+      {
+        parser.state = (parser.frame.hz == 14 ? State::TenHertz : State::Hertz);
+        break;
+      }
+      [[fallthrough]];
+    case State::Hertz:
+    case State::TenHertz:
+      if (parser.frame.sample_bits == 0)
+        parser.frame.sample_bits = parser.info.sample_bits;
+      parser.state = State::PrefixChecksum;
+      break;
+    default:
+      parser.trap();
+      break;
+    }
+  }
+  void parser_frameUncommon(Parser& parser)
+  {
+    switch (parser.state)
+    {
+    case State::BlockSize:
+      if (parser.frame.block_size >= 65535)
+      {
+        parser.trap();
+        return;
+      }
+      parser.frame.block_size += 1;
+      break;
+    case State::Hertz:
+      if (parser.length == 1)
+        parser.frame.hz *= 1000u;
+      break;
+    case State::TenHertz:
+      parser.frame.hz *= 10u;
+      break;
+    default:
+      parser.trap();
+      return;
+    }
+    parser_postCoded(parser);
   }
   void parser_sync(Parser& parser, unsigned char const* ptr, std::size_t len)
   {
@@ -51,7 +225,37 @@ namespace ScarfSparrow::Flac
       switch (parser.state)
       {
       case State::Coded:
-        // TODO: this UTF-8 part next.
+        if (parser.pos == 0)
+          parser_codedPrefix(parser, ptr[i]);
+        else if ((ptr[i] & 0xC0) != 0x80)
+          parser.state = State::Broken;
+        else
+          parser.frame.coded = (parser.frame.coded << 6) | (ptr[i] & 0x3F);
+        parser.pos += 1;
+        if (parser.pos >= parser.length)
+          parser_postCoded(parser);
+        break;
+      case State::BlockSize:
+        parser.frame.block_size = (ptr[i]) | (parser.frame.block_size<<8);
+        parser.pos += 1;
+        if (parser.pos >= parser.length)
+          parser_frameUncommon(parser);
+        break;
+      case State::Hertz:
+      case State::TenHertz:
+        parser.frame.hz = (ptr[i]) | (parser.frame.hz<<8);
+        parser.pos += 1;
+        if (parser.pos >= parser.length)
+          parser_frameUncommon(parser);
+        break;
+      case State::PrefixChecksum:
+        // TODO: Check the sum (poly = x^8+x^2+x^1+x^0)
+        if (parser.sink_ptr)
+          parser.sink_ptr->frameInfo(parser.frame);
+        parser.state = State::SubframeInfix;
+        break;
+      default:
+        parser.trap();
         break;
       }
     }
@@ -90,6 +294,8 @@ namespace ScarfSparrow::Flac
       return State::Broken;
     parser.pos = 0;
     parser.sync_check = {};
+    if (parser.sink_ptr)
+      parser.sink_ptr->streamInfo(parser.info);
     return parser.metalast ? State::Sync : State::MetaHeader;
   }
 
@@ -129,6 +335,15 @@ namespace ScarfSparrow::Flac
     parser.pos = 0;
     parser.sync_check = {};
     return parser.metalast ? State::Sync : State::MetaHeader;
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/Flac/Sink / interface"
+  void Sink::streamInfo(StreamInfo const& )
+  {
+  }
+  void Sink::frameInfo(FrameInfo const& )
+  {
   }
 #pragma endregion
 
