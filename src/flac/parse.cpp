@@ -218,13 +218,95 @@ namespace ScarfSparrow::Flac
     }
     parser_postCoded(parser);
   }
+
+  static void parser_subframeLaunch(Parser& parser)
+  {
+    auto const header = parser.stash.front();
+    if (parser.wasted() >= parser.frame.sample_bits)
+    {
+      // RFC-9639, section 9.2.2
+      parser.trap();
+      return;
+    }
+    parser.reserve();
+    parser.coeffs = {};
+    parser.past = {};
+    if (header >= 32)
+    {
+      parser.state = State::LinearWarmup;
+      parser.length = header-31;
+      parser.pos = 0;
+      parser.bitpos() = 0;
+      parser.bitlen() = parser.warm_bits();
+    }
+    // TODO: Support more modes.
+    else
+      parser.trap();
+  }
+
+  static void parser_subframe(Parser& parser, unsigned bit)
+  {
+    if (parser.broken())
+      return;
+    auto& channel = parser.stage[parser.channel_index];
+    switch (parser.state)
+    {
+    case State::Subframe_Line:
+      if (bit)
+        parser.trap();
+      parser.pos = 0;
+      parser.stash = {};
+      parser.state = State::SubframeInfix;
+      break;
+    case State::SubframeInfix:
+      parser.stash.front() = static_cast<unsigned char>((parser.stash.front() << 1) | bit);
+      parser.pos += 1;
+      if (parser.pos >= 6)
+      {
+        parser.pos = 0;
+        parser.state = State::Wasted;
+      }
+      break;
+    case State::Wasted:
+      parser.pos += 1;
+      if (parser.pos == 1 && bit)
+        break;
+      else
+      {
+        parser.wasted() += 1;
+        if (!bit)
+          break;
+      }
+      parser_subframeLaunch(parser);
+      break;
+    case State::LinearWarmup:
+      if (parser.bitpos() == 0)
+        channel.emplace_back(0);
+      channel.back() = (channel.back() << 1) | bit;
+      parser.bitpos() += 1;
+      if (parser.bitpos() >= parser.bitlen())
+      {
+        parser.past[parser.length - 1] = channel.back();
+        parser.bitpos() = 0;
+        parser.length -= 1;
+        if (parser.length == 0)
+          parser.state = static_cast<State>(static_cast<unsigned>(parser.state) + 1);
+      }
+      break;
+    default:
+      parser.trap();
+      break;
+    }
+  }
   void parser_sync(Parser& parser, unsigned char const* ptr, std::size_t len)
   {
-    if (parser.state == State::Broken)
+    if (parser.broken())
       return;
     std::size_t const start = (parser.state == State::Sync ? parser_sync_scan(parser, ptr, len) : 0);
     for (std::size_t i = start; i < len; ++i)
     {
+      if (parser.broken())
+        break;
       switch (parser.state)
       {
       case State::Coded:
@@ -255,7 +337,16 @@ namespace ScarfSparrow::Flac
         // TODO: Check the sum (poly = x^8+x^2+x^1+x^0)
         if (parser.sink_ptr)
           parser.sink_ptr->frameInfo(parser.frame);
-        parser.state = State::SubframeInfix;
+        parser.state = State::Subframe_Line;
+        parser.channel_index = 0;
+        break;
+      case State::Subframe_Line:
+      case State::SubframeInfix:
+      case State::Wasted:
+      case State::LinearWarmup:
+      case State::CoeffBits:
+        for (int j = 0; j < 8; ++j)
+          parser_subframe(parser, (ptr[i]>>(7-j))&1u);
         break;
       default:
         parser.trap();
@@ -349,6 +440,16 @@ namespace ScarfSparrow::Flac
   }
   void Sink::frameInfo(FrameInfo const& )
   {
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/Flac/Parser / namespace-local"
+  void Parser::reserve()
+  {
+    for (auto& v : workbench)
+      v.reserve(65535);
+    for (auto& v : stage)
+      v.reserve(65535);
   }
 #pragma endregion
 

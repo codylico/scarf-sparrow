@@ -27,7 +27,11 @@ namespace ScarfSparrow::Flac
     Hertz = 11,
     TenHertz = 12,
     PrefixChecksum = 13,
-    SubframeInfix = 14,
+    Subframe_Line = 14,
+    SubframeInfix = 15,
+    Wasted = 16,
+    LinearWarmup = 17,
+    CoeffBits = 18,
   };
 
   struct StreamInfo
@@ -93,8 +97,22 @@ namespace ScarfSparrow::Flac
     std::vector<SeekPoint> seeks;
 
     State trap() noexcept { state = State::Broken; return State::Broken; }
+    constexpr bool broken() const { return state == State::Broken; }
   };
 
 
   std::string_view channel_to_string(FrameChannels ch) noexcept;
+  constexpr bool channel_is_side(FrameChannels ch, unsigned index)
+  {
+    switch (ch)
+    {
+    case FrameChannels::MidSide:
+    case FrameChannels::LeftSide:
+      return index == 1;
+    case FrameChannels::SideRight:
+      return index == 0;
+    default:
+      return false;
+    }
+  }
 }

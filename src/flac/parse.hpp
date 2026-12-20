@@ -19,6 +19,24 @@ namespace ScarfSparrow::Flac
     std::array<unsigned char, 4> sync_check = {};
     /** @brief Byte position of first frame. */
     std::size_t first_frame = static_cast<std::size_t>(-1);
+    std::array<int, 32> coeffs = {};
+    std::array<int, 32> past = {};
+    unsigned shift = 0;
+    unsigned char channel_index = 0;
+    std::array<std::vector<int>, 2> workbench;
+    std::array<std::vector<SampleU32>, 8> stage;
+    void reserve();
+    unsigned char& wasted() noexcept { return stash[1]; }
+    constexpr unsigned char wasted() const { return stash[1]; }
+    unsigned char& bitpos() noexcept { return stash[3]; }
+    constexpr unsigned char bitpos() const { return stash[3]; }
+    unsigned char& bitlen() noexcept { return stash[4]; }
+    constexpr unsigned char bitlen() const { return stash[4]; }
+    /** @return bit depth of warm-up samples */
+    constexpr unsigned char warm_bits() const
+    {
+      return static_cast<unsigned char>(frame.sample_bits - wasted() + channel_is_side(frame.channels, channel_index));
+    }
   };
 
   bool parse(Parser& parser, unsigned char const* ptr, std::size_t len);
