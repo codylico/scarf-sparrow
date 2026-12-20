@@ -10,6 +10,7 @@ namespace ScarfSparrow::Flac
   static constexpr std::array<unsigned char, 4> signature = {{0x66, 0x4C, 0x61, 0x43}};
   static constexpr unsigned streamInfoLength = 34;
   static constexpr unsigned seekPointLength = 18;
+  static constexpr std::array<unsigned char, 8> sample_bits = {{255,8,12,0,16,20,24,32}};
 
 #pragma region "ScarfSparrow/Flac/Parser / static"
   bool parser_framePrefixSanitize(FrameInfo const& info) noexcept
@@ -183,6 +184,8 @@ namespace ScarfSparrow::Flac
     case State::TenHertz:
       if (parser.frame.sample_bits == 0)
         parser.frame.sample_bits = parser.info.sample_bits;
+      else
+        parser.frame.sample_bits = sample_bits[parser.frame.sample_bits&7u];
       parser.state = State::PrefixChecksum;
       break;
     default:
