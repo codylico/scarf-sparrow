@@ -56,7 +56,7 @@ namespace ScarfSparrow::Flac
       parser.frame.coded = ch;
     }
     else if (ch < 0xC0)
-      parser.state = State::Broken;
+      parser.trap();
     else if (ch < 0xE0)
     {
       parser.length = 2;
@@ -261,16 +261,18 @@ namespace ScarfSparrow::Flac
     }
   }
 
-  State parse_stateByMetaTag(unsigned char stash, unsigned length) noexcept
+  State parse_stateByMetaTag(Parser& parser) noexcept
   {
+    unsigned char const stash = parser.stash[0];
+    unsigned const length = parser.length;
     switch (stash & 127u)
     {
     case 0:
-      return (length == streamInfoLength ? State::StreamMeta : State::Broken);
+      return (length == streamInfoLength ? State::StreamMeta : parser.trap());
     case 3:
       return State::SeekInfo;
     case 127:
-      return State::Broken;
+      return parser.trap();
     default:
       return State::Padding;
     }
@@ -289,9 +291,9 @@ namespace ScarfSparrow::Flac
   {
     auto& info = parser.info;
     if (info.max_block < info.min_block || info.min_block < 16)
-      return State::Broken;
+      return parser.trap();
     if (info.sample_bits < 4 || info.sample_bits > 32)
-      return State::Broken;
+      return parser.trap();
     parser.pos = 0;
     parser.sync_check = {};
     if (parser.sink_ptr)
@@ -387,7 +389,7 @@ namespace ScarfSparrow::Flac
           parser.metalast = ((parser.stash[0] & 128u) != 0);
           parser.length = parser_read24(&parser.stash[1]);
           parser.pos = 0;
-          parser.state = parse_stateByMetaTag(parser.stash[0], parser.length);
+          parser.state = parse_stateByMetaTag(parser);
         }
         break;
       case State::StreamMeta:

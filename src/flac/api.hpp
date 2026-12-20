@@ -92,7 +92,7 @@ namespace ScarfSparrow::Flac
     std::array<unsigned char, 18> stash = {};
     std::vector<SeekPoint> seeks;
 
-    bool trap() noexcept { state = State::Broken; return false; }
+    State trap() noexcept { state = State::Broken; return State::Broken; }
   };
 
 
