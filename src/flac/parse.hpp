@@ -21,7 +21,6 @@ namespace ScarfSparrow::Flac
     std::size_t first_frame = static_cast<std::size_t>(-1);
     std::array<int, 32> coeffs = {};
     std::array<int, 32> past = {};
-    unsigned shift = 0;
     unsigned char channel_index = 0;
     std::array<std::vector<int>, 2> workbench;
     std::array<std::vector<SampleU32>, 8> stage;
@@ -32,6 +31,15 @@ namespace ScarfSparrow::Flac
     constexpr unsigned char bitpos() const { return stash[3]; }
     unsigned char& bitlen() noexcept { return stash[4]; }
     constexpr unsigned char bitlen() const { return stash[4]; }
+    /** @brief Signed non-negative shift needed for predictions. */
+    unsigned char& shift() noexcept { return stash[5]; }
+    constexpr unsigned char shift() const { return stash[5]; }
+    /** @brief Rice code prefix. */
+    unsigned char& ricePrefix() noexcept { return stash[2]; }
+    constexpr unsigned char ricePrefix() const { return stash[2]; }
+    /** @brief Rice code divider. */
+    unsigned char& rice() noexcept { return stash[6]; }
+    constexpr unsigned char rice() const { return stash[6]; }
     /** @return bit depth of warm-up samples */
     constexpr unsigned char warm_bits() const
     {

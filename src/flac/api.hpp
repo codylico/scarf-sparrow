@@ -8,6 +8,7 @@
 namespace ScarfSparrow::Flac
 {
   using SampleU32 = decltype(0xFFffFFffU);
+  /** @brief Transcoder machine states. */
   enum class State : unsigned char
   {
     /** @brief Signature. */
@@ -31,8 +32,24 @@ namespace ScarfSparrow::Flac
     SubframeInfix = 15,
     Wasted = 16,
     LinearWarmup = 17,
+    /** @brief Bit depth of linear predictor coefficients. */
     CoeffBits = 18,
+    /** @brief Signed non-negative shift needed for predictions. */
+    RightShift = 19,
+    /** @brief Predictor coefficients. */
+    Coefficients = 20,
+    ResiduePrefix = 21,
+    /** @brief Residual parameter. */
+    ResidueParameter = 22,
+    /** @brief Coded residual. */
+    Residue = 23,
+    Escape = 24,
   };
+
+  constexpr State operator+(State a, int b)
+  {
+    return static_cast<State>(static_cast<int>(a) + b);
+  }
 
   struct StreamInfo
   {

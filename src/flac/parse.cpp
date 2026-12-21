@@ -271,7 +271,7 @@ namespace ScarfSparrow::Flac
       parser.pos += 1;
       if (parser.pos == 1 && bit)
         break;
-      else
+      else if (parser.pos > 1)
       {
         parser.wasted() += 1;
         if (!bit)
@@ -286,12 +286,86 @@ namespace ScarfSparrow::Flac
       parser.bitpos() += 1;
       if (parser.bitpos() >= parser.bitlen())
       {
-        parser.past[parser.length - 1] = channel.back();
+        parser.past[parser.length - parser.pos - 1] = channel.back();
         parser.bitpos() = 0;
-        parser.length -= 1;
-        if (parser.length == 0)
-          parser.state = static_cast<State>(static_cast<unsigned>(parser.state) + 1);
+        parser.pos += 1;
+        if (parser.pos >= parser.length)
+        {
+          parser.state = parser.state + 1;
+          parser.bitlen() = 0;
+          parser.pos = 0;
+        }
       }
+      break;
+    case State::CoeffBits:
+      parser.bitlen() = (parser.bitlen() << 1) | bit;
+      parser.pos += 1;
+      if (parser.pos >= 4)
+      {
+        parser.state = (parser.bitlen() >= 15 ? parser.trap() : State::RightShift);
+        parser.bitlen() += 1;
+        parser.pos = 0;
+      }
+      break;
+    case State::RightShift:
+      parser.shift() = static_cast<unsigned char>((parser.shift() << 1) | bit);
+      parser.pos += 1;
+      if (parser.pos >= 5)
+      {
+        parser.state = (parser.shift() >= 15 ? parser.trap() : State::Coefficients);
+        parser.pos = 0;
+        parser.bitpos() = 0;
+      }
+      break;
+    case State::Coefficients:
+      parser.coeffs[parser.pos] = static_cast<int>((parser.coeffs[parser.pos] << 1) | bit);
+      parser.bitpos() += 1;
+      if (parser.bitpos() >= parser.bitlen())
+      {
+        auto coeff = static_cast<unsigned>(parser.coeffs[parser.pos]);
+        if (coeff >> (parser.bitlen()-1))
+        {
+          // Sign-extend the coefficient.
+          coeff |= ((~0u) << parser.bitlen());
+          parser.coeffs[parser.pos] = static_cast<int>(coeff);
+        }
+        parser.pos += 1;
+        parser.bitpos() = 0;
+      }
+      if (parser.pos >= parser.length)
+      {
+        parser.state = State::ResiduePrefix;
+        parser.pos = 0;
+      }
+      break;
+    case State::ResiduePrefix:
+      parser.ricePrefix() = static_cast<unsigned char>((parser.ricePrefix() << 1) | bit);
+      parser.pos += 1;
+      if (parser.pos >= 2)
+      {
+        parser.bitlen() = (parser.ricePrefix() + 4);
+        parser.bitpos() = 0;
+        parser.rice() = 0;
+        if (parser.bitlen() >= 6)
+          parser.trap();
+        parser.state = State::ResidueParameter;
+      }
+      break;
+    case State::ResidueParameter:
+      parser.rice() = static_cast<unsigned char>((parser.rice() << 1) | bit);
+      parser.bitpos() += 1;
+      if (parser.bitpos() >= parser.bitlen())
+      {
+        parser.state = (parser.rice() == (1u<<parser.bitlen())-1u)
+          ? State::Escape : State::Residue;
+        parser.pos = 0;
+      }
+      break;
+    case State::Residue:
+      parser.trap();
+      break;
+    case State::Escape:
+      parser.trap();
       break;
     default:
       parser.trap();
@@ -340,16 +414,14 @@ namespace ScarfSparrow::Flac
         parser.state = State::Subframe_Line;
         parser.channel_index = 0;
         break;
-      case State::Subframe_Line:
-      case State::SubframeInfix:
-      case State::Wasted:
-      case State::LinearWarmup:
-      case State::CoeffBits:
-        for (int j = 0; j < 8; ++j)
-          parser_subframe(parser, (ptr[i]>>(7-j))&1u);
-        break;
       default:
-        parser.trap();
+        if (parser.state >= State::Subframe_Line)
+        {
+          for (int j = 7; j >= 0; --j)
+            parser_subframe(parser, (ptr[i]>>j)&1u);
+        }
+        else
+          parser.trap();
         break;
       }
     }
