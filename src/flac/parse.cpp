@@ -4,6 +4,7 @@
 #include <array>
 #include <algorithm>
 #include <utility>
+#include <type_traits>
 #include <limits>
 
 namespace ScarfSparrow::Flac
@@ -291,13 +292,14 @@ namespace ScarfSparrow::Flac
     // Apply to coefficients.
     for (std::size_t i = 0; i < parser.coeffs.size(); ++i)
       sample += parser.coeffs[i] * parser.past[i];
-    channel.back() = static_cast<SampleU32>(sample) >> parser.shift();
+    auto const negator = (sample < 0 ? ~(~0u>>parser.shift()) : 0);
+    channel.back() = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
     std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.begin()+1);
     parser.past.front() = sample;
     // Reset states.
     parser.pos = 0;
     parser.bitpos() = 0;
-    if (channel.size() >= parser.frame.sample_bits)
+    if (channel.size() >= parser.frame.block_size)
       parser_postToSink(parser);
     else if (channel.size() % parser.length == 0)
     {
@@ -305,6 +307,17 @@ namespace ScarfSparrow::Flac
       parser.rice() = 0;
     }
     return;
+  }
+
+  template <typename t>
+  static constexpr t parser_signext(t const& value, unsigned bits)
+  {
+    using Unsigned = std::make_unsigned_t<t>;
+    if (bits == 0)
+      return value ? static_cast<t>(-1) : 0;
+    if (static_cast<Unsigned>(value) >> (bits-1))
+      return static_cast<t>(value | ((~0u) << bits));
+    return value;
   }
 
   static void parser_subframe(Parser& parser, unsigned bit)
@@ -350,7 +363,8 @@ namespace ScarfSparrow::Flac
       parser.bitpos() += 1;
       if (parser.bitpos() >= parser.bitlen())
       {
-        parser.past[parser.length - parser.pos - 1] = channel.back();
+        channel.back() = parser_signext(channel.back(), parser.bitlen());
+        parser.past[parser.length - parser.pos - 1] = static_cast<int>(channel.back());
         parser.bitpos() = 0;
         parser.pos += 1;
         if (parser.pos >= parser.length)
@@ -386,13 +400,7 @@ namespace ScarfSparrow::Flac
       parser.bitpos() += 1;
       if (parser.bitpos() >= parser.bitlen())
       {
-        auto coeff = static_cast<unsigned>(parser.coeffs[parser.pos]);
-        if (coeff >> (parser.bitlen()-1))
-        {
-          // Sign-extend the coefficient.
-          coeff |= ((~0u) << parser.bitlen());
-          parser.coeffs[parser.pos] = static_cast<int>(coeff);
-        }
+        parser.coeffs[parser.pos] = parser_signext(parser.coeffs[parser.pos], parser.bitlen());
         parser.pos += 1;
         parser.bitpos() = 0;
       }
@@ -421,7 +429,7 @@ namespace ScarfSparrow::Flac
       if (parser.pos >= 4)
       {
         parser.state = State::ResidueParameter;
-        parser.length = std::max<unsigned>(parser.frame.sample_bits >> parser.fence(), 1u);
+        parser.length = std::max<unsigned>(parser.frame.block_size >> parser.fence(), 1u);
         parser.pos = 0;
       }
       break;
