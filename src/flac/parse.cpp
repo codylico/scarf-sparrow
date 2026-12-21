@@ -280,7 +280,7 @@ namespace ScarfSparrow::Flac
     default:
       channel.back() = (channel.back() << 1) | bit;
       parser.bitpos() += 1;
-      if (parser.bitpos() < parser.bitlen())
+      if (parser.bitpos() < parser.rice())
         return;
     }
     // Decode.
