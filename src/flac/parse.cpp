@@ -2,6 +2,7 @@
 #include "parse.hpp"
 #include <vector>
 #include <array>
+#include <algorithm>
 #include <utility>
 #include <limits>
 
@@ -244,6 +245,68 @@ namespace ScarfSparrow::Flac
       parser.trap();
   }
 
+  void parser_postToSink(Parser& parser)
+  {
+    parser.channel_index += 1;
+    if (parser.channel_index < channel_count(parser.frame.channels))
+    {
+      parser.state = State::Subframe_Line;
+      return;
+    }
+    parser.trap();
+  }
+
+  void parser_residue(Parser& parser, std::vector<SampleU32>& channel, unsigned bit)
+  {
+    switch (parser.pos)
+    {
+    case 0:
+      channel.emplace_back(0);
+      parser.pos = 1;
+      [[fallthrough]];
+    case 1:
+      if (!bit)
+      {
+        channel.back() += 1;
+        return;
+      }
+      else
+      {
+        parser.pos = 2;
+        if (parser.rice() > 0)
+          return;
+      }
+      break;
+    default:
+      channel.back() = (channel.back() << 1) | bit;
+      parser.bitpos() += 1;
+      if (parser.bitpos() < parser.bitlen())
+        return;
+    }
+    // Decode.
+    SampleU32 const folded = channel.back();
+    SampleU32 const sign = folded & 1u;
+    int const unfolded = static_cast<int>(sign ? ~(folded >> 1u) : (folded >> 1u));
+    int sample = unfolded;
+    // Apply to coefficients.
+    for (std::size_t i = 0; i < parser.coeffs.size(); ++i)
+      sample += parser.coeffs[i] * parser.past[i];
+    channel.back() = static_cast<SampleU32>(sample) >> parser.shift();
+    std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.begin()+1);
+    parser.past.front() = sample;
+    // Reset states.
+    parser.pos = 0;
+    parser.bitpos() = 0;
+    if (channel.size() >= parser.frame.sample_bits)
+      parser_postToSink(parser);
+    else if (channel.size() % parser.length == 0)
+    {
+      parser.state = State::ResidueParameter;
+      parser.rice() = 0;
+    }
+    return;
+  }
+
   static void parser_subframe(Parser& parser, unsigned bit)
   {
     if (parser.broken())
@@ -257,6 +320,7 @@ namespace ScarfSparrow::Flac
       parser.pos = 0;
       parser.stash = {};
       parser.state = State::SubframeInfix;
+      channel.clear();
       break;
     case State::SubframeInfix:
       parser.stash.front() = static_cast<unsigned char>((parser.stash.front() << 1) | bit);
@@ -343,26 +407,36 @@ namespace ScarfSparrow::Flac
       parser.pos += 1;
       if (parser.pos >= 2)
       {
-        parser.bitlen() = (parser.ricePrefix() + 4);
-        parser.bitpos() = 0;
+        parser.ricelen() = (parser.ricePrefix() + 4);
+        parser.pos = 0;
         parser.rice() = 0;
-        if (parser.bitlen() >= 6)
+        if (parser.ricelen() >= 6)
           parser.trap();
+        parser.state = State::Fence;
+      }
+      break;
+    case State::Fence:
+      parser.fence() = static_cast<unsigned char>((parser.fence() << 1) | bit);
+      parser.pos += 1;
+      if (parser.pos >= 4)
+      {
         parser.state = State::ResidueParameter;
+        parser.length = std::max<unsigned>(parser.frame.sample_bits >> parser.fence(), 1u);
+        parser.pos = 0;
       }
       break;
     case State::ResidueParameter:
       parser.rice() = static_cast<unsigned char>((parser.rice() << 1) | bit);
       parser.bitpos() += 1;
-      if (parser.bitpos() >= parser.bitlen())
+      if (parser.bitpos() >= parser.ricelen())
       {
-        parser.state = (parser.rice() == (1u<<parser.bitlen())-1u)
-          ? State::Escape : State::Residue;
+        parser.state = (parser.rice() == (1u<<parser.ricelen())-1u) ? State::Escape : State::Residue;
+        parser.bitpos() = 0;
         parser.pos = 0;
       }
       break;
     case State::Residue:
-      parser.trap();
+      parser_residue(parser, channel, bit);
       break;
     case State::Escape:
       parser.trap();

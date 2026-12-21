@@ -41,9 +41,10 @@ namespace ScarfSparrow::Flac
     ResiduePrefix = 21,
     /** @brief Residual parameter. */
     ResidueParameter = 22,
+    Fence = 23,
     /** @brief Coded residual. */
-    Residue = 23,
-    Escape = 24,
+    Residue = 24,
+    Escape = 25,
   };
 
   constexpr State operator+(State a, int b)
@@ -130,6 +131,19 @@ namespace ScarfSparrow::Flac
       return index == 0;
     default:
       return false;
+    }
+  }
+
+  constexpr unsigned channel_count(FrameChannels ch)
+  {
+    switch (ch)
+    {
+    case FrameChannels::MidSide:
+    case FrameChannels::LeftSide:
+    case FrameChannels::SideRight:
+      return 2;
+    default:
+      return static_cast<unsigned>(ch) + 1;
     }
   }
 }

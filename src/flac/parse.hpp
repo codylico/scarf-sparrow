@@ -40,6 +40,12 @@ namespace ScarfSparrow::Flac
     /** @brief Rice code divider. */
     unsigned char& rice() noexcept { return stash[6]; }
     constexpr unsigned char rice() const { return stash[6]; }
+    /** @brief Subframe sample divider. */
+    unsigned char& fence() noexcept { return stash[7]; }
+    constexpr unsigned char fence() const { return stash[7]; }
+    /** @brief Rice code length. */
+    unsigned char& ricelen() noexcept { return stash[8]; }
+    constexpr unsigned char ricelen() const { return stash[8]; }
     /** @return bit depth of warm-up samples */
     constexpr unsigned char warm_bits() const
     {
