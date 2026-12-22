@@ -6,6 +6,7 @@
 #include <utility>
 #include <type_traits>
 #include <limits>
+#include <cstring>
 
 namespace ScarfSparrow::Flac
 {

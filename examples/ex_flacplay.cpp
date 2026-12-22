@@ -16,6 +16,7 @@
 #include <iomanip>
 #include <optional>
 #include <string>
+#include <limits>
 #include <cstring>
 #include <cstdlib>
 
