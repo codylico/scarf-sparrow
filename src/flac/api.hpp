@@ -99,6 +99,8 @@ namespace ScarfSparrow::Flac
     unsigned char sample_bits = 0;
     unsigned hz = 0;
     std::size_t coded = 0;
+
+    SampleU32 extend(SampleU32 u32) const noexcept;
   };
 
   struct Transcoder
@@ -106,6 +108,8 @@ namespace ScarfSparrow::Flac
     State state = {};
     bool last = false;
     bool metalast = false;
+    /** @brief Set to true to pause parsing before a frame; auto resets to false. */
+    bool frame_latch = false;
     unsigned pos = 0;
     unsigned length = 0;
     StreamInfo info;

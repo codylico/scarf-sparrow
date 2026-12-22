@@ -306,7 +306,7 @@ namespace ScarfSparrow::Flac
     auto const negator = (sample < 0 ? ~(~0u>>parser.shift()) : 0);
     auto const prediction = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
     auto const corrected = prediction + unfolded;
-    channel.back() = corrected;
+    channel.back() = parser.frame.extend(corrected);
     std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.end());
     parser.past.front() = static_cast<int>(corrected);
     // Reset states.
@@ -639,6 +639,7 @@ namespace ScarfSparrow::Flac
   {
     for (std::size_t i = 0; i < len; ++i)
     {
+      auto const old_state = parser.state;
       switch (parser.state)
       {
       case State::None:
@@ -713,6 +714,12 @@ namespace ScarfSparrow::Flac
         break;
       }
       parser.fullpos += 1;
+      // Trip the latch.
+      if (parser.frame_latch && parser.state == State::Sync && old_state != State::Sync)
+      {
+        parser.frame_latch = false;
+        break;
+      }
     }
     return parser.state != State::Broken;
   }

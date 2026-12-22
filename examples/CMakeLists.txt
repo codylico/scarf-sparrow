@@ -50,3 +50,7 @@ target_link_libraries(scarfsparrow_ex_flacinfo
 add_executable(scarfsparrow_ex_flactest "ex_flactest.cpp")
 target_link_libraries(scarfsparrow_ex_flactest
   PUBLIC scarfsparrow_flac)
+
+add_executable(scarfsparrow_ex_flacplay "ex_flacplay.cpp")
+target_link_libraries(scarfsparrow_ex_flacplay
+  PUBLIC scarfsparrow_flac scarfsparrow_allegro scarfsparrow_core AllegroBox)
