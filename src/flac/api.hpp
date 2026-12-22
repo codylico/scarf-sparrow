@@ -45,6 +45,7 @@ namespace ScarfSparrow::Flac
     /** @brief Coded residual. */
     Residue = 24,
     Escape = 25,
+    SubframeEnding = 26,
   };
 
   constexpr State operator+(State a, int b)
@@ -111,6 +112,7 @@ namespace ScarfSparrow::Flac
     FrameInfo frame;
     /** @brief Byte position within full stream. */
     std::size_t fullpos = 0;
+    std::size_t sample_pos = 0;
     std::array<unsigned char, 18> stash = {};
     std::vector<SeekPoint> seeks;
 

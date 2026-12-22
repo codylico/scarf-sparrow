@@ -254,7 +254,18 @@ namespace ScarfSparrow::Flac
       parser.state = State::Subframe_Line;
       return;
     }
-    parser.trap();
+    if (!parser.sink_ptr)
+      return;
+    // TODO: Resolve Sides.
+    // Ship to sink.
+    auto& sink = *parser.sink_ptr;
+    for (unsigned i = 0; i < parser.channel_index; ++i)
+    {
+      sink.take(parser.stage[i].data(), parser.stage[i].size(), parser.sample_pos, i);
+    }
+    parser.sample_pos += parser.stage[0].size();
+    parser.state = State::SubframeEnding;
+    parser.pos = 0;
   }
 
   void parser_residue(Parser& parser, std::vector<SampleU32>& channel, unsigned bit)
@@ -449,6 +460,10 @@ namespace ScarfSparrow::Flac
     case State::Escape:
       parser.trap();
       break;
+    case State::SubframeEnding:
+      if (bit)
+        parser.trap();
+      break;
     default:
       parser.trap();
       break;
@@ -495,6 +510,16 @@ namespace ScarfSparrow::Flac
           parser.sink_ptr->frameInfo(parser.frame);
         parser.state = State::Subframe_Line;
         parser.channel_index = 0;
+        break;
+      case State::SubframeEnding:
+        // TODO: Check the sum (poly = x^16+x^15+x^2+x^0)
+        parser.pos += 1;
+        if (parser.pos >= 2)
+        {
+          parser.state = State::Sync;
+          parser.sync_check = {};
+          parser.pos = 0;
+        }
         break;
       default:
         if (parser.state >= State::Subframe_Line)
