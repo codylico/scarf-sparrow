@@ -245,6 +245,38 @@ namespace ScarfSparrow::Flac
     else
       parser.trap();
   }
+  void parser_resolveSides(Parser& parser)
+  {
+    auto& raw_left = parser.stage[0];
+    auto& raw_right = parser.stage[1];
+    switch (parser.frame.channels)
+    {
+    case FrameChannels::MidSide:
+      for (std::size_t i = 0; i < raw_left.size(); ++i)
+      {
+        int const mid = static_cast<int>((raw_left[i] << 1) | (raw_right[i]&1u));
+        int const side = static_cast<int>(raw_right[i]);
+        raw_left[i] = static_cast<SampleU32>((mid+side) / 2);
+        raw_right[i] = static_cast<SampleU32>((mid-side) / 2);
+      }
+      break;
+    case FrameChannels::LeftSide:
+      for (std::size_t i = 0; i < raw_left.size(); ++i)
+        raw_right[i] = raw_left[i] - raw_right[i];
+      break;
+    case FrameChannels::SideRight:
+      for (std::size_t i = 0; i < raw_left.size(); ++i)
+        raw_left[i] += raw_right[i];
+      break;
+    default:
+      break;
+    }
+    for (auto& platform : parser.stage)
+    {
+      for (auto& sample : platform)
+        sample = parser.frame.extend(sample);
+    }
+  }
 
   void parser_postToSink(Parser& parser)
   {
@@ -256,7 +288,8 @@ namespace ScarfSparrow::Flac
     }
     if (!parser.sink_ptr)
       return;
-    // TODO: Resolve Sides.
+    // Resolve Sides.
+    parser_resolveSides(parser);
     // Ship to sink.
     auto& sink = *parser.sink_ptr;
     for (unsigned i = 0; i < parser.channel_index; ++i)
@@ -306,7 +339,7 @@ namespace ScarfSparrow::Flac
     auto const negator = (sample < 0 ? ~(~0u>>parser.shift()) : 0);
     auto const prediction = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
     auto const corrected = prediction + unfolded;
-    channel.back() = parser.frame.extend(corrected);
+    channel.back() = corrected;
     std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.end());
     parser.past.front() = static_cast<int>(corrected);
     // Reset states.
