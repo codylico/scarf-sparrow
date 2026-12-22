@@ -60,8 +60,6 @@ bool test_flac(std::string const& fn)
     bool const ok = Flac::parse(parser, ubuf.data(), static_cast<std::size_t>(len));
     if (!ok)
       return false;
-    if (parser.state >= Flac::State::SubframeInfix)
-      break;
   }
   in.close();
 }
