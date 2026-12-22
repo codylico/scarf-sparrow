@@ -299,14 +299,16 @@ namespace ScarfSparrow::Flac
     SampleU32 const folded = channel.back();
     SampleU32 const sign = folded & 1u;
     int const unfolded = static_cast<int>(sign ? ~(folded >> 1u) : (folded >> 1u));
-    int sample = unfolded;
+    int sample = 0;
     // Apply to coefficients.
     for (std::size_t i = 0; i < parser.coeffs.size(); ++i)
       sample += parser.coeffs[i] * parser.past[i];
     auto const negator = (sample < 0 ? ~(~0u>>parser.shift()) : 0);
-    channel.back() = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
-    std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.begin()+1);
-    parser.past.front() = sample;
+    auto const prediction = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
+    auto const corrected = prediction + unfolded;
+    channel.back() = corrected;
+    std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.end());
+    parser.past.front() = static_cast<int>(corrected);
     // Reset states.
     parser.pos = 0;
     parser.bitpos() = 0;
