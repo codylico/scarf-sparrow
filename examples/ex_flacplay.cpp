@@ -1,6 +1,5 @@
 
 #define ALLEGRO_NO_MAGIC_MAIN
-// TODO: Play a FLAC to a speaker! You're almost there!
 
 #include "../src/alleg/stream.hpp"
 #include "../src/alleg/util.hpp"
