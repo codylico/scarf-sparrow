@@ -4,6 +4,8 @@ set(ScarfSparrow_Flac_SOURCES
   "api.hpp"
   "parse.cpp"
   "parse.hpp"
+  "gen.cpp"
+  "gen.hpp"
 )
 
 add_library(scarfsparrow_flac STATIC "${ScarfSparrow_Flac_SOURCES}")
