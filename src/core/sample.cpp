@@ -1,6 +1,8 @@
 #include "sample.hpp"
 #include <array>
+#include <limits>
 #include <cmath>
+#include <cstddef>
 
 namespace ScarfSparrow
 {
@@ -14,6 +16,39 @@ namespace ScarfSparrow
       1.1224620f
     }};
   static constexpr float sample_AZero = (440.f / 32.f);
+
+#pragma region "ScarfSparrow/Sample32Ring / methods"
+  Sample32Ring::Sample32Ring()
+    : bits(Limit, 0)
+  {
+  }
+
+  bool Sample32Ring::empty() const noexcept
+  {
+    return rpos - wpos < std::numeric_limits<std::size_t>::max()/2;
+  }
+
+  void Sample32Ring::take(SampleU32 const* samples, std::size_t count) noexcept
+  {
+    for (std::size_t i = 0; i < count; ++i)
+      add_one(samples[i]);
+  }
+
+  Sample Sample32Ring::pop() noexcept
+  {
+    if (empty())
+      return 0;
+    Sample const out = bits[rpos % Limit];
+    rpos += 1;
+    return out;
+  }
+
+  void Sample32Ring::add_one(SampleU32 x) noexcept
+  {
+    bits[wpos%Limit] = static_cast<Sample>(x>>16);
+    wpos += 1;
+  }
+#pragma endregion
 
 #pragma region "ScarfSparrow/Sample / namespace-local"
   float sampleToFrequency(Sample s) noexcept

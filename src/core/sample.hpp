@@ -1,5 +1,8 @@
 #pragma once
 
+#include <vector>
+#include <cstddef>
+
 namespace ScarfSparrow
 {
   using Sample = unsigned short;
@@ -27,4 +30,22 @@ namespace ScarfSparrow
     return (x&127u) / 127.f;
   }
   float sampleToFrequency(Sample s) noexcept;
+
+  class Sample32Ring
+  {
+  private:
+    static constexpr unsigned Limit = 131072;
+    std::vector<Sample> bits;
+    std::size_t wpos = 0;
+    std::size_t rpos = 0;
+
+  public:
+    Sample32Ring();
+    bool empty() const noexcept;
+    void take(SampleU32 const* samples, std::size_t count) noexcept;
+    Sample pop() noexcept;
+
+  private:
+    void add_one(SampleU32 x) noexcept;
+  };
 }
