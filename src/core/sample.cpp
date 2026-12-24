@@ -27,6 +27,10 @@ namespace ScarfSparrow
   {
     return rpos - wpos < std::numeric_limits<std::size_t>::max()/2;
   }
+  std::size_t Sample32Ring::size() const noexcept
+  {
+    return wpos - rpos;
+  }
 
   void Sample32Ring::take(SampleU32 const* samples, std::size_t count) noexcept
   {
@@ -41,6 +45,13 @@ namespace ScarfSparrow
     Sample const out = bits[rpos % Limit];
     rpos += 1;
     return out;
+  }
+  void Sample32Ring::push(Sample s) noexcept
+  {
+    if (wpos - rpos >= bits.size())
+      return;
+    bits[wpos%Limit] = s;
+    wpos += 1;
   }
 
   void Sample32Ring::add_one(SampleU32 x) noexcept

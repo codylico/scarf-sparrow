@@ -129,4 +129,144 @@ namespace ScarfSparrow
     return !parser.broken();
   }
 #pragma endregion
+
+#pragma region "ScarfSparrow/FlacDefaultSource / implementation(ScarfSparrow/Flac/Source)"
+  void FlacDefaultSource::give(SampleU32* samples, std::size_t count, std::size_t pos, unsigned channel)
+  {
+    // TODO: this function.
+  }
+  void FlacDefaultSource::streamPrepare(Flac::StreamInfo& info)
+  {
+    info.channels = active;
+    if (box_size > 16 && box_size <= 65535)
+    {
+      info.min_block = box_size;
+      info.max_block = box_size;
+    }
+    info.hz = hz;
+    info.sample_bits = 16;
+  }
+  void FlacDefaultSource::framePrepare(Flac::FrameInfo& frame)
+  {
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/FlacOStreamNode / implementation(Node)"
+  unsigned FlacOStreamNode::countInputs() const noexcept
+  {
+    return src.active;
+  }
+  PortInfo FlacOStreamNode::describeInput(unsigned i) const noexcept
+  {
+    return i < src.active ? PortInfo{PortType::PCM, 2048} : PortInfo{};
+  }
+  unsigned FlacOStreamNode::countOutputs() const noexcept
+  {
+    return 0;
+  }
+  PortInfo FlacOStreamNode::describeOutput(unsigned i) const noexcept
+  {
+    return {};
+  }
+  NodeEndMark FlacOStreamNode::endOfOutput() const noexcept
+  {
+    return NodeEndMark::Unknown;
+  }
+
+  bool FlacOStreamNode::do_configure(std::string_view json, Factory const& factory)
+  {
+    std::string err;
+    auto cfg = json11::Json::parse(std::string(json), err);
+    std::string path;
+    if (!err.empty())
+      return false;
+    else if (cfg.is_string())
+      path = cfg.string_value();
+    else if (cfg.is_object())
+    {
+      auto const& obj = cfg.object_items();
+      if (auto const it = obj.find("path"); it != obj.end())
+        path = it->second.string_value();
+      if (auto const it = obj.find("channels"); it != obj.end())
+      {
+        double const num = it->second.number_value();
+        if (num < 1.0 || num > 8.0)
+          return false;
+        src.active = static_cast<unsigned>(num);
+      }
+      // TODO: More parameters.
+    }
+    return try_open(path);
+  }
+
+  unsigned FlacOStreamNode::do_run(std::vector<PortInput> const& inputs, std::vector<PortOutput> const& outputs,
+    SampleInfo const& info) noexcept
+  {
+    if (end)
+      return 0;
+    if (src.hz == 0)
+    {
+      src.hz = info.hz;
+      src.box_size = static_cast<unsigned>(inputs.front().size());
+      src.active = static_cast<unsigned>(inputs.size());
+      next_frame();
+    }
+    // Dump samples into source.
+    std::size_t const out_count = inputs.front().size();
+    auto const channels = std::min<std::size_t>(inputs.size(), src.channels.size());
+    for (std::size_t i = 0; i < out_count; ++i)
+    {
+      if (src.channels.front().size() >= src.box_size && !next_frame())
+        return static_cast<unsigned>(i);
+      for (std::size_t j = 0; j < channels; ++j)
+        src.channels[j].push(inputs[j][i]);
+    }
+    return static_cast<unsigned>(out_count);
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/FlacOStreamNode / methods"
+  bool FlacOStreamNode::setChannels(unsigned num) noexcept
+  {
+    if (num == 0 || num > 8 || gen.state != Flac::State::None)
+      return false;
+    src.active = num;
+    return true;
+  }
+
+  bool FlacOStreamNode::try_open(std::string const& path)
+  {
+    flush();
+    // Try to open the file.
+    stream.emplace(path, std::ios_base::binary);
+    if (!*stream)
+      return false;
+    used = 0;
+    total = 0;
+    end = false;
+    buffer = {};
+    return true;
+  }
+
+  bool FlacOStreamNode::flush()
+  {
+    if (src.channels.front().empty() || !stream->is_open())
+      return true;
+    bool const ok = next_frame();
+    end = true;
+    return ok;
+  }
+
+  FlacOStreamNode::~FlacOStreamNode()
+  {
+    flush();
+  }
+
+  bool FlacOStreamNode::next_frame()
+  {
+    if (end)
+      return true;
+    \
+  }
+#pragma endregion
 }

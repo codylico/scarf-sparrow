@@ -42,8 +42,11 @@ namespace ScarfSparrow
   public:
     Sample32Ring();
     bool empty() const noexcept;
+    std::size_t size() const noexcept;
     void take(SampleU32 const* samples, std::size_t count) noexcept;
+    void give(SampleU32* sample, std::size_t count) noexcept;
     Sample pop() noexcept;
+    void push(Sample s) noexcept;
 
   private:
     void add_one(SampleU32 x) noexcept;
