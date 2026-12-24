@@ -33,6 +33,8 @@ set(ScarfSparrow_Core_SOURCES
   "factory.hpp"
   "flacstream.cpp"
   "flacstream.hpp"
+  "util.cpp"
+  "util.hpp"
 )
 
 add_library(scarfsparrow_core STATIC "${ScarfSparrow_Core_SOURCES}")

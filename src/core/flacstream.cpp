@@ -2,11 +2,36 @@
 #include "flacstream.hpp"
 #include "sample.hpp"
 #include "../flac/parse.hpp"
+#include "../flac/gen.hpp"
 #include "../../deps/json11-master/json11.hpp"
 #include <fstream>
 
 namespace ScarfSparrow
 {
+#pragma region "ScarfSparrow/FlacStream / static"
+  bool flacstream_generate(Flac::Generator& g, std::ostream& out)
+  {
+    static constexpr std::size_t MaxIterations = 123456;
+    std::array<char, 2048> text = {};
+    std::array<unsigned char, 2048> utext = {};
+    for (std::size_t j = 0; j < MaxIterations; ++j)
+    {
+      if (g.broken())
+        return false;
+      std::size_t const len = Flac::generate(g, utext.data(), utext.size());
+      if (len == 0)
+        break;
+      std::memcpy(text.data(), utext.data(), len);
+      out.write(text.data(), len);
+      if (!out)
+        return false;
+      if (!g.frame_latch)
+        return true;
+    }
+    return !g.broken();
+  }
+#pragma endregion
+
 #pragma region "ScarfSparrow/FlacDefaultSink / implementation(ScarfSparrow/Flac/Sink)"
   void FlacDefaultSink::take(SampleU32 const* samples, std::size_t count, std::size_t, unsigned channel)
   {
@@ -266,7 +291,14 @@ namespace ScarfSparrow
   {
     if (end)
       return true;
-    \
+    if (gen.fullpos == 0)
+    {
+      // Skip over the StreamInfo.
+      gen.frame_latch = true;
+      if (!flacstream_generate(gen, *stream))
+        end = true;
+    }
+    return true;
   }
 #pragma endregion
 }

@@ -71,11 +71,13 @@ namespace ScarfSparrow::Flac {
       return 0;
     for (std::size_t i = 0; i < len; ++i)
     {
+      auto const old_state = gen.state;
       switch (gen.state)
       {
       case State::None:
       case State::Signature:
         ptr[i] = signature[gen.pos];
+        gen.pos += 1;
         if (gen.pos >= signature.size())
         {
           gen.state = State::StreamMeta;
@@ -101,12 +103,13 @@ namespace ScarfSparrow::Flac {
             | ((gen.info.channels-1)<<1) | (bits_m1>>4));
           gen.stash[13] = static_cast<unsigned char>((bits_m1<<4) | (gen.info.sample_total >> 32));
           gen_put32(&gen.stash[14], gen.info.sample_total);
-          std::memcpy(&gen.stash[18], gen.info.md5.data(), gen.info.md5.size());
         }
         else if (gen.pos < 4)
           ptr[i] = (34u >> ((3 - gen.pos)*8));
-        else
+        else if (gen.pos < 22)
           ptr[i] = gen.stash[gen.pos-4];
+        else
+          ptr[i] = gen.info.md5[gen.pos - 22];
         gen.pos += 1;
         if (gen.pos >= 38)
         {
@@ -161,6 +164,12 @@ namespace ScarfSparrow::Flac {
         return i;
       }
       gen.fullpos += 1;
+      // Trip the latch.
+      if (gen.frame_latch && gen.state == State::Sync && old_state != State::Sync)
+      {
+        gen.frame_latch = false;
+        return i+1;
+      }
     }
     return len;
   }
