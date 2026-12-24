@@ -246,9 +246,6 @@ namespace ScarfSparrow::Flac
     {
       parser.state = State::LinearWarmup;
       parser.length = header-31;
-      parser.pos = 0;
-      parser.bitpos() = 0;
-      parser.bitlen() = parser.warm_bits();
     }
     else if (header >= 8 && header-8 < fixed_coeffs.size())
     {
@@ -256,13 +253,23 @@ namespace ScarfSparrow::Flac
         (header == 8 ? State::ResiduePrefix : State::FixedWarmup);
       parser.coeffs = fixed_coeffs[header-8];
       parser.length = header-8;
-      parser.pos = 0;
-      parser.bitpos() = 0;
-      parser.bitlen() = parser.warm_bits();
+    }
+    else if (header == 0)
+    {
+      parser.state = State::Const;
+      parser.length = 1;
+    }
+    else if (header == 1)
+    {
+      parser.state = State::Verbatim;
+      parser.length = parser.frame.block_size;
     }
     // TODO: Support more modes.
     else
       parser.trap();
+    parser.pos = 0;
+    parser.bitpos() = 0;
+    parser.bitlen() = parser.warm_bits();
   }
   void parser_resolveSides(Parser& parser)
   {
@@ -385,6 +392,28 @@ namespace ScarfSparrow::Flac
     return value;
   }
 
+  State parser_fromVerbatim(Parser& parser)
+  {
+    switch (parser.state)
+    {
+    case State::FixedWarmup:
+    case State::LinearWarmup:
+      return parser.state+1;
+    case State::Verbatim:
+      return State::SubframeEnding;
+    case State::Const:
+      break;
+    default:
+      return parser.trap();
+    }
+    // Fill out the samples.
+    auto& channel = parser.stage[parser.channel_index];
+    SampleU32 filler = channel.front();
+    channel.resize(parser.frame.block_size);
+    std::fill(channel.begin(), channel.end(), filler);
+    return State::SubframeEnding;
+  }
+
   static void parser_subframe(Parser& parser, unsigned bit)
   {
     if (parser.broken())
@@ -435,7 +464,7 @@ namespace ScarfSparrow::Flac
         parser.pos += 1;
         if (parser.pos >= parser.length)
         {
-          parser.state = parser.state + 1;
+          parser.state = parser_fromVerbatim(parser);
           parser.bitlen() = 0;
           parser.pos = 0;
         }

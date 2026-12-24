@@ -47,6 +47,8 @@ namespace ScarfSparrow::Flac
     Residue = 25,
     Escape = 26,
     SubframeEnding = 27,
+    Const = 28,
+    Verbatim = 29,
   };
 
   constexpr State operator+(State a, int b)
