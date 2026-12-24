@@ -50,10 +50,10 @@ namespace ScarfSparrow
       SampleInfo const& info) noexcept
   {
     if (!ptr)
-      return false;
+      return 0;
     auto* const buffer = static_cast<Sample*>(al_get_audio_stream_fragment(ptr.get()));
     if (!buffer)
-      return false;
+      return 0;
     std::array<std::size_t,2> sizes = {{inputs[0].size(), inputs[1].size()}};
     for (int i = 0; i < batch_size; ++i)
     {
