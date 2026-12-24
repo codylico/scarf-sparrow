@@ -38,14 +38,15 @@ namespace ScarfSparrow::Flac
     RightShift = 19,
     /** @brief Predictor coefficients. */
     Coefficients = 20,
-    ResiduePrefix = 21,
+    FixedWarmup = 21,
+    ResiduePrefix = 22,
     /** @brief Residual parameter. */
-    ResidueParameter = 22,
-    Fence = 23,
+    ResidueParameter = 23,
+    Fence = 24,
     /** @brief Coded residual. */
-    Residue = 24,
-    Escape = 25,
-    SubframeEnding = 26,
+    Residue = 25,
+    Escape = 26,
+    SubframeEnding = 27,
   };
 
   constexpr State operator+(State a, int b)

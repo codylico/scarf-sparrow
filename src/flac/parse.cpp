@@ -15,6 +15,14 @@ namespace ScarfSparrow::Flac
   static constexpr unsigned seekPointLength = 18;
   static constexpr std::array<unsigned char, 8> sample_bits = {{255,8,12,0,16,20,24,32}};
 
+  static constexpr std::array<std::array<int, 32>, 5> fixed_coeffs = {{
+    {{0}},
+    {{1}},
+    {{2,-1}},
+    {{3,-3,1}},
+    {{4,-6,4,-1}},
+  }};
+
 #pragma region "ScarfSparrow/Flac/Parser / static"
   bool parser_framePrefixSanitize(FrameInfo const& info) noexcept
   {
@@ -242,6 +250,16 @@ namespace ScarfSparrow::Flac
       parser.bitpos() = 0;
       parser.bitlen() = parser.warm_bits();
     }
+    else if (header >= 8 && header-8 < fixed_coeffs.size())
+    {
+      parser.state =
+        (header == 8 ? State::ResiduePrefix : State::FixedWarmup);
+      parser.coeffs = fixed_coeffs[header-8];
+      parser.length = header-8;
+      parser.pos = 0;
+      parser.bitpos() = 0;
+      parser.bitlen() = parser.warm_bits();
+    }
     // TODO: Support more modes.
     else
       parser.trap();
@@ -404,6 +422,7 @@ namespace ScarfSparrow::Flac
       parser_subframeLaunch(parser);
       break;
     case State::LinearWarmup:
+    case State::FixedWarmup:
       if (parser.bitpos() == 0)
         channel.emplace_back(0);
       channel.back() = (channel.back() << 1) | bit;
