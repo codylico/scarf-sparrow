@@ -216,6 +216,7 @@ int main(int argc, char**argv)
     std::cerr << "Failed to create audio stream." << std::endl;
     return EXIT_FAILURE;
   }
+  auto *const stream_ptr = stream->get();
   al_register_event_source(q.get(), al_get_audio_stream_event_source(stream->get()));
 
   // Make the voice.
@@ -242,7 +243,7 @@ int main(int argc, char**argv)
   }
 
   // Event loop.
-  Scarf::util_runEventQueue(graph, q.get());
+  Scarf::util_runEventQueue(graph, q.get(), stream_ptr);
   std::cerr << "Done." << std::endl;
   return EXIT_SUCCESS;
 }
