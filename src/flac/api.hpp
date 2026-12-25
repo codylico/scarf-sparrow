@@ -89,6 +89,32 @@ namespace ScarfSparrow::Flac
     MidSide,
     MAX
   };
+  constexpr bool channel_is_side(FrameChannels ch, unsigned index)
+  {
+    switch (ch)
+    {
+    case FrameChannels::MidSide:
+    case FrameChannels::LeftSide:
+      return index == 1;
+    case FrameChannels::SideRight:
+      return index == 0;
+    default:
+      return false;
+    }
+  }
+
+  constexpr unsigned channel_count(FrameChannels ch)
+  {
+    switch (ch)
+    {
+    case FrameChannels::MidSide:
+    case FrameChannels::LeftSide:
+    case FrameChannels::SideRight:
+      return 2;
+    default:
+      return static_cast<unsigned>(ch) + 1;
+    }
+  }
 
   struct FrameInfo
   {
@@ -145,30 +171,4 @@ namespace ScarfSparrow::Flac
 
 
   std::string_view channel_to_string(FrameChannels ch) noexcept;
-  constexpr bool channel_is_side(FrameChannels ch, unsigned index)
-  {
-    switch (ch)
-    {
-    case FrameChannels::MidSide:
-    case FrameChannels::LeftSide:
-      return index == 1;
-    case FrameChannels::SideRight:
-      return index == 0;
-    default:
-      return false;
-    }
-  }
-
-  constexpr unsigned channel_count(FrameChannels ch)
-  {
-    switch (ch)
-    {
-    case FrameChannels::MidSide:
-    case FrameChannels::LeftSide:
-    case FrameChannels::SideRight:
-      return 2;
-    default:
-      return static_cast<unsigned>(ch) + 1;
-    }
-  }
 }
