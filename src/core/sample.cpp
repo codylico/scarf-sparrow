@@ -1,4 +1,5 @@
 #include "sample.hpp"
+#include "../flac/api.hpp"
 #include <array>
 #include <limits>
 #include <cmath>
@@ -38,6 +39,12 @@ namespace ScarfSparrow
       add_one(samples[i]);
   }
 
+  void Sample32Ring::give(SampleU32* samples, std::size_t count) noexcept
+  {
+    for (std::size_t i = 0; i < count; ++i)
+      samples[i] = remove_one();
+  }
+
   Sample Sample32Ring::pop() noexcept
   {
     if (empty())
@@ -58,6 +65,13 @@ namespace ScarfSparrow
   {
     bits[wpos%Limit] = static_cast<Sample>(x>>16);
     wpos += 1;
+  }
+
+  SampleU32 Sample32Ring::remove_one() noexcept
+  {
+    SampleU32 const out = Flac::frame_extend(bits[rpos%Limit], 16);
+    rpos += 1;
+    return out;
   }
 #pragma endregion
 

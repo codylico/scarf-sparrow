@@ -3,6 +3,7 @@
 #include <sstream>
 #include <string>
 #include <iomanip>
+#include <cassert>
 
 namespace ScarfSparrow::Flac
 {
@@ -82,11 +83,17 @@ namespace ScarfSparrow::Flac
     }
   }
 
+#pragma region "ScarfSparrow/Flac/Transcoder / methods"
   SampleU32 FrameInfo::extend(SampleU32 u32) const noexcept
+  {
+    return frame_extend(u32, sample_bits);
+  }
+  SampleU32 frame_extend(SampleU32 u32, int sample_bits) noexcept
   {
     auto const item = factor32_item(sample_bits);
     return u32*item.factor | ((~(~0u << sample_bits) & u32) >> item.param);
   }
+#pragma endregion
 
 #pragma region "ScarfSparrow/Flac/Transcoder / methods"
   void Transcoder::cycleSyncSum(unsigned char ch) noexcept

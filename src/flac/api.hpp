@@ -103,6 +103,8 @@ namespace ScarfSparrow::Flac
     SampleU32 extend(SampleU32 u32) const noexcept;
   };
 
+  SampleU32 frame_extend(SampleU32 u32, int sample_bits) noexcept;
+
   struct Transcoder
   {
     State state = {};

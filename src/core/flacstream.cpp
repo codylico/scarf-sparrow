@@ -158,7 +158,9 @@ namespace ScarfSparrow
 #pragma region "ScarfSparrow/FlacDefaultSource / implementation(ScarfSparrow/Flac/Source)"
   void FlacDefaultSource::give(SampleU32* samples, std::size_t count, std::size_t pos, unsigned channel)
   {
-    // TODO: this function.
+    if (channel >= channels.size())
+      return;
+    channels[channel].give(samples, count);
   }
   void FlacDefaultSource::streamPrepare(Flac::StreamInfo& info)
   {

@@ -50,5 +50,6 @@ namespace ScarfSparrow
 
   private:
     void add_one(SampleU32 x) noexcept;
+    SampleU32 remove_one() noexcept;
   };
 }
