@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 #include <limits>
+#include <cstdlib>
 #include <cstring>
 #include <cmath>
 #include <cassert>
@@ -139,6 +140,24 @@ namespace ScarfSparrow::Flac {
 #endif //__cpp_lib_bitops
   }
 
+  static int gen_measureCoeff(int coeff) noexcept
+  {
+    unsigned num = static_cast<unsigned>(std::abs(-coeff));
+#if (defined __cpp_lib_bitops)
+    return 1+std::numeric_limits<std::size_t>::digits - std::countl_zero(num);
+#else
+    int count = 0;
+    for (std::size_t i = 0; i < std::numeric_limits<std::size_t>::digits; ++i)
+    {
+      if (!num)
+        return 1+count;
+      num >>= 1;
+      count += 1;
+    }
+    return 1+count;
+#endif //__cpp_lib_bitops
+  }
+
   static State gen_validateStreamInfo(Generator& gen) noexcept
   {
     auto const& info = gen.info;
@@ -198,6 +217,8 @@ namespace ScarfSparrow::Flac {
       else
         gen.frame.coded = gen.sample_pos;
     }
+    if (gen.first_frame == std::numeric_limits<std::size_t>::max())
+      gen.first_frame = gen.fullpos;
     gen.stash[0] = 0xFF;
     gen.stash[1] = (gen.info.min_block == gen.info.max_block) ? 0xF8 : 0xF9;
     auto const size_bits = generate_sizeBits(gen.frame.block_size);
@@ -311,6 +332,7 @@ namespace ScarfSparrow::Flac {
 
   static constexpr unsigned genMaxWarmup = 4;
   static constexpr unsigned genMatrixWarmup = genMaxWarmup*genMaxWarmup;
+  static constexpr double genZeroLevel = 0.5;
   /** @brief Row-major matrix. */
   using GenMatrix = std::array<double, genMatrixWarmup>;
   void gen_swapRows(GenMatrix& mat, std::size_t r1, std::size_t r2) noexcept
@@ -410,25 +432,27 @@ namespace ScarfSparrow::Flac {
     return true;
   }
 
-  double gen_virtualOrtho(std::vector<SampleU32> const& channel, std::size_t r, std::size_t c) noexcept
+  static double gen_virtualOrtho(std::vector<SampleU32> const& channel, std::size_t r, std::size_t c) noexcept
   {
     if (channel.size() < genMaxWarmup || r >= channel.size() - genMaxWarmup)
       return 0.0;
     return static_cast<double>(static_cast<int>(channel[genMaxWarmup+r-c-1]));
   }
-  double gen_virtualTranspose(std::vector<SampleU32> const& channel, std::size_t r, std::size_t c) noexcept
+  static double gen_virtualTranspose(std::vector<SampleU32> const& channel, std::size_t r, std::size_t c) noexcept
   {
     return gen_virtualOrtho(channel, c, r);
   }
-  void generate_coeffs(Generator& gen)
+
+  static constexpr int gen_coeffClamp(double x)
+  {
+    return x >= 16383.0 ? 16383 : (x <= -16383.0 ? -16383 : static_cast<int>(x));
+  }
+
+  static bool generate_coeffs(Generator& gen)
   {
     auto const& channel = gen.stage[gen.channel_index];
     if (channel.size() <= genMaxWarmup)
-    {
-      // TODO: Use Verbatim here.
-      gen.trap();
-      return;
-    }
+      return false;
     // Compose the linear regression.
     GenMatrix aTa = {};
     std::size_t const constraint = channel.size() - genMaxWarmup;
@@ -454,10 +478,7 @@ namespace ScarfSparrow::Flac {
     // Invert the matrix.
     GenMatrix aTa_inv = {};
     if (!gen_matinv(aTa_inv, aTa))
-    {
-      // TODO: Use Verbatim here too.
-      gen.trap();
-    }
+      return false;
 
     // Compute $\hat{x}$.
     std::array<double, genMaxWarmup> coeffs_draft = {};
@@ -469,16 +490,62 @@ namespace ScarfSparrow::Flac {
       coeffs_draft[i] = sum;
     }
 
-    // Decide on the factor.
-    gen.trap();
+    // Decide on the coefficients.
+    unsigned coeff_count = genMaxWarmup;
+    for (; coeff_count > 0; --coeff_count)
+    {
+      if (std::fabs(coeffs_draft[coeff_count-1]) >= genZeroLevel)
+        break;
+      coeffs_draft[coeff_count-1] = 0.0;
+    }
+    if (coeff_count == 0)
+      return false;
+    // Decide on the shift amount.
+    int shift = (gen.frame.sample_bits/2);
+    for (std::size_t i = coeff_count; i < channel.size(); ++i)
+    {
+      double component = 0.0;
+      for (unsigned k = 0; k < coeff_count; ++k)
+        component += std::fabs(coeffs_draft[k] * static_cast<int>(channel[i-k-1]));
+      int bit_width = 0;
+      std::frexp(component, &bit_width);
+      if (bit_width + shift <= 31)
+        continue;
+      else if (bit_width > 31)
+        return false;
+      shift = 31-bit_width;
+    }
+    gen.shift() = static_cast<unsigned char>(shift);
+    gen.coeffs = {};
+    gen.past = {};
+    for (unsigned coeff_i = 0; coeff_i < coeff_count; ++coeff_i)
+    {
+      gen.coeffs[coeff_i] = gen_coeffClamp(std::ldexp(coeffs_draft[coeff_i], static_cast<int>(shift)));
+    }
+    gen.stash.front() = static_cast<unsigned char>(31+coeff_count);
+    return true;
+  }
+
+  void gen_postprocessCoeffs(Generator& gen)
+  {
+    int bitcount = 0;
+    for (int coeff : gen.coeffs)
+    {
+      if (int const bits = gen_measureCoeff(coeff); bits > bitcount)
+        bitcount = bits;
+    }
+    gen.bitlen() = static_cast<unsigned char>(bitcount);
   }
 
   void generate_loadSamples(Generator& gen)
   {
+    gen.pos = 0;
+    gen.length = 0;
     if (gen.channel_index > 0)
     {
       // Generate subframe coefficients.
-      generate_coeffs(gen);
+      if (!generate_coeffs(gen))
+        gen.stash.front() = 1;
       return;
     }
     auto const count = channel_count(gen.frame.channels);
@@ -492,11 +559,14 @@ namespace ScarfSparrow::Flac {
     // Negotiate channels.
     generate_resolveSides(gen);
     // Generate subframe coefficients.
-    generate_coeffs(gen);
+    if (!generate_coeffs(gen))
+      gen.stash.front() = 1;
   }
 
   unsigned char generate_subframe(Generator& gen)
   {
+    unsigned out_bit = {};
+    auto const& channel = gen.stage[gen.channel_index];
     switch (gen.state)
     {
     case State::Subframe_Line:
@@ -506,9 +576,93 @@ namespace ScarfSparrow::Flac {
         gen.trap();
         return 1;
       }
+      gen.stash = {};
       generate_loadSamples(gen);
+      gen.state = State::SubframeInfix;
       return 0;
-
+    case State::SubframeInfix:
+      out_bit = (gen.stash.front() >> (5-gen.pos));
+      gen.pos += 1;
+      if (gen.pos >= 6)
+        gen.state = State::Wasted;
+      return static_cast<unsigned char>(out_bit);
+    case State::Wasted:
+      if (gen.stash.front() >= 32)
+      {
+        gen.state = State::LinearWarmup;
+        gen.length = (gen.stash.front()-31);
+        gen.pos = 0;
+        gen.bitlen() = gen.warm_bits();
+        gen.bitpos() = 0;
+      }
+      else
+        gen.trap(); // TODO: Verbatim and Const
+      return 0;
+    case State::LinearWarmup:
+      assert(gen.pos < channel.size());
+      out_bit = ((channel[gen.pos]>>(gen.bitlen()-gen.bitpos()-1))&1u);
+      gen.bitpos() += 1;
+      if (gen.bitpos() < gen.bitlen())
+        return out_bit;
+      gen.pos += 1;
+      gen.bitpos() = 0;
+      if (gen.pos >= gen.length)
+      {
+        gen_postprocessCoeffs(gen);
+        gen.pos = 0;
+        gen.state = State::CoeffBits;
+      }
+      return static_cast<unsigned char>(out_bit);
+    case State::CoeffBits:
+      out_bit = (gen.bitlen() >> (3-gen.pos))&1u;
+      gen.pos += 1;
+      if (gen.pos >= 4)
+      {
+        gen.state = State::RightShift;
+        gen.pos = 0;
+      }
+      return static_cast<unsigned char>(out_bit);
+    case State::RightShift:
+      out_bit = (gen.shift() >> (4-gen.pos))&1u;
+      gen.pos += 1;
+      if (gen.pos >= 5)
+      {
+        gen.state = State::Coefficients;
+        gen.pos = 0;
+        gen.bitpos() = 0;
+        gen.length = gen.stash.front()-31;
+      }
+      return static_cast<unsigned char>(out_bit);
+    case State::Coefficients:
+      out_bit = ((gen.coeffs[gen.pos]>>(gen.bitlen()-gen.bitpos()-1))&1u);
+      gen.bitpos() += 1;
+      if (gen.bitpos() < gen.bitlen())
+        return out_bit;
+      gen.pos += 1;
+      gen.bitpos() = 0;
+      if (gen.pos >= gen.length)
+      {
+        gen.pos = 0;
+        gen.state = State::ResiduePrefix;
+      }
+      return static_cast<unsigned char>(out_bit);
+    case State::ResiduePrefix:
+      out_bit = (gen.pos == 1 && gen.frame.sample_bits > 16 ? 1 : 0);
+      gen.pos += 1;
+      if (gen.pos >= 2)
+      {
+        // Restore sample index from header.
+        unsigned char const header = gen.stash.front();
+        gen.pos = (header >= 32 ? header-31 : header-8);
+        gen.state = State::Fence;
+      }
+      return out_bit;
+      \
+    case State::Broken:
+      return 1;
+    default:
+      gen.trap();
+      return 0;
     }
   }
 #pragma endregion
@@ -569,6 +723,7 @@ namespace ScarfSparrow::Flac {
         ptr[i] = 0;
         for (int j = 7; j >= 0; --j)
           ptr[i] |= ((generate_subframe(gen)&1u) << j);
+        gen.cycleFootSum(ptr[i]);
         break;
       }
     }
