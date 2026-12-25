@@ -21,7 +21,6 @@ namespace ScarfSparrow::Flac
     std::size_t first_frame = static_cast<std::size_t>(-1);
     std::array<int, 32> coeffs = {};
     std::array<int, 32> past = {};
-    unsigned char channel_index = 0;
     std::array<std::vector<int>, 2> workbench;
     std::array<std::vector<SampleU32>, 8> stage;
     void reserve();

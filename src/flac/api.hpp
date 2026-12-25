@@ -95,7 +95,7 @@ namespace ScarfSparrow::Flac
     /** @brief Byte position within full stream. */
     std::size_t fullpos = static_cast<std::size_t>(-1);
     unsigned short block_size = 0;
-    FrameChannels channels = {};
+    FrameChannels channels = FrameChannels::MAX;
     unsigned char sample_bits = 0;
     unsigned hz = 0;
     std::size_t coded = 0;
@@ -110,6 +110,8 @@ namespace ScarfSparrow::Flac
     bool metalast = false;
     /** @brief Set to true to pause parsing before a frame; auto resets to false. */
     bool frame_latch = false;
+    unsigned char sync_crc = 0;
+    unsigned char channel_index = 0;
     unsigned pos = 0;
     unsigned length = 0;
     StreamInfo info;
@@ -126,6 +128,8 @@ namespace ScarfSparrow::Flac
       return State::Broken;
     }
     constexpr bool broken() const { return state == State::Broken; }
+    void cycleSyncSum(unsigned char ch) noexcept;
+    void cycleFootSum(unsigned char ch) noexcept;
   };
 
 

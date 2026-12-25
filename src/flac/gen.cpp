@@ -2,7 +2,12 @@
 #include "gen.hpp"
 #include <algorithm>
 #include <utility>
+#include <limits>
 #include <cstring>
+
+#if (defined __cpp_lib_bitops)
+#  include <bit>
+#endif //__cpp_lib_bitops
 
 namespace ScarfSparrow::Flac {
   static constexpr std::array<unsigned char, 4> signature = {{0x66, 0x4C, 0x61, 0x43}};
@@ -49,6 +54,89 @@ namespace ScarfSparrow::Flac {
     ptr[7] = static_cast<unsigned char>(n&255u);
   }
 
+  static unsigned generate_sizeBits(unsigned short block_size)
+  {
+    switch (block_size)
+    {
+    case 192: return 1;
+    case 256: return 8;
+    case 512: return 9;
+    case 576: return 2;
+    case 1024: return 10;
+    case 1152: return 3;
+    case 2048: return 11;
+    case 2304: return 4;
+    case 4096: return 12;
+    case 4608: return 5;
+    case 8192: return 13;
+    case 16384: return 14;
+    case 32768: return 15;
+    default:
+      return (block_size <= 255) ? 6 : 7;
+    }
+  }
+
+  static unsigned generate_hzBits(unsigned hz)
+  {
+    switch (hz)
+    {
+    case 8000: return 4;
+    case 16000: return 5;
+    case 22050: return 6;
+    case 24000: return 7;
+    case 32000: return 8;
+    case 44100: return 9;
+    case 48000: return 10;
+    case 88200: return 1;
+    case 96000: return 11;
+    case 176400: return 2;
+    case 192000: return 3;
+    default:
+      if (hz % 1000 == 0 && hz <= 255000)
+        return 12;
+      else if (hz <= 65535)
+        return 13;
+      else if (hz % 10 == 0 && hz <= 655350)
+        return 14;
+      else
+        return 0;
+    }
+  }
+  static unsigned generate_sampleBits(unsigned char sample_bits)
+  {
+    switch (sample_bits)
+    {
+    case 8: return 1;
+    case 12: return 2;
+    case 16: return 4;
+    case 20: return 5;
+    case 24: return 6;
+    case 32: return 7;
+    default: return 0;
+    }
+  }
+
+  static constexpr int gen_toUtf8Length(int bitcount)
+  {
+    return (bitcount+3) / 5;
+  }
+  static int gen_measureUtf8(std::size_t num) noexcept
+  {
+#if (defined __cpp_lib_bitops)
+    return gen_toUtf8Length(std::numeric_limits<std::size_t>::digits - std::countl_zero(num));
+#else
+    int count = 0;
+    for (std::size_t i = 0; i < std::numeric_limits<std::size_t>::digits; ++i)
+    {
+      if (!num)
+        return gen_toUtf8Length(count);
+      num >>= 1;
+      count += 1;
+    }
+    return gen_toUtf8Length(count);
+#endif //__cpp_lib_bitops
+  }
+
   static State gen_validateStreamInfo(Generator& gen) noexcept
   {
     auto const& info = gen.info;
@@ -62,9 +150,184 @@ namespace ScarfSparrow::Flac {
       return gen.trap();
     return State::StreamMeta;
   }
+
+  bool generate_sync_prepare(Generator& gen)
+  {
+    gen.sync_crc = 0;
+    if (!gen.src_ptr)
+    {
+      gen.last = true;
+      return false;
+    }
+    gen.src_ptr->framePrepare(gen.frame);
+    if (gen.frame.block_size == 0)
+    {
+      gen.last = true;
+      return false;
+    }
+    if (gen.frame.channels < FrameChannels::MAX
+    &&  channel_count(gen.frame.channels) != gen.info.channels)
+    {
+      gen.trap();
+      return false;
+    }
+    else if (gen.frame.channels >= FrameChannels::MAX)
+      gen.frame.channels = static_cast<FrameChannels>(gen.info.channels-1);
+    if (gen.frame.hz != 0 && gen.info.hz != gen.frame.hz)
+    {
+      gen.trap();
+      return false;
+    }
+    else if (gen.frame.hz == 0)
+      gen.frame.hz = gen.info.hz;
+    if (gen.frame.sample_bits != 0
+    &&  (gen.info.sample_bits != gen.frame.hz || gen.frame.sample_bits > 32))
+    {
+      gen.trap();
+      return false;
+    }
+    else if (gen.frame.sample_bits == 0)
+      gen.frame.sample_bits = gen.info.sample_bits;
+    if (gen.frame.coded == 0)
+    {
+      // Auto-fill.
+      if (gen.info.min_block == gen.info.max_block && gen.info.min_block > 0)
+        gen.frame.coded = gen.sample_pos / gen.info.min_block;
+      else
+        gen.frame.coded = gen.sample_pos;
+    }
+    gen.stash[0] = 0xFF;
+    gen.stash[1] = (gen.info.min_block == gen.info.max_block) ? 0xF8 : 0xF9;
+    auto const size_bits = generate_sizeBits(gen.frame.block_size);
+    auto const hz_bits = generate_hzBits(gen.frame.hz);
+    gen.stash[2] = static_cast<unsigned char>((size_bits << 4) | (hz_bits));
+    gen.stash[3] = static_cast<unsigned char>((static_cast<unsigned>(gen.frame.channels) << 4)
+      | (generate_sampleBits(gen.frame.sample_bits) << 1));
+    return true;
+  }
+
+
+
+  State generate_coded(Generator& gen) noexcept
+  {
+    auto const coded = gen.frame.coded;
+    if (coded <= 0x7F)
+    {
+      gen.stash[0] = static_cast<unsigned char>(coded);
+      gen.length = 1;
+      return State::Coded;
+    }
+    int const continues = gen_measureUtf8(coded);
+    if (continues > 7)
+      return gen.trap();
+    for (int j = 0; j < continues; ++j)
+    {
+      auto const shift = ((continues-j-1)*6) & 31;
+      gen.stash[j] = static_cast<unsigned char>(coded >> shift);
+      if (j == 0)
+        gen.stash[j] = ((gen.stash[j] & (0x7f >> continues)) | ~(0xff >> continues));
+      else
+        gen.stash[j] = ((gen.stash[j] & 0x3f) | 0x80);
+    }
+    gen.length = static_cast<unsigned>(continues);
+    return State::Coded;
+  }
+  void generate_postCoded(Generator& gen)
+  {
+    switch (gen.state)
+    {
+    case State::Coded:
+      if (auto const size_bits = generate_sizeBits(gen.frame.block_size); (size_bits & 14u) == 6u)
+      {
+        gen.state = State::BlockSize;
+        gen_put16(&gen.stash[0], gen.frame.block_size-1);
+        gen.pos = (size_bits == 6 ? 1 : 0);
+        return;
+      }
+      [[fallthrough]];
+    case State::BlockSize:
+      if (auto const hz_bits = generate_hzBits(gen.frame.hz); (hz_bits & 12u) == 12u)
+      {
+        gen.state = State::Hertz;
+        if (hz_bits == 14)
+        {
+          gen.state = State::TenHertz;
+          gen_put16(&gen.stash[0], gen.frame.hz/10);
+          gen.pos = 0;
+        }
+        else if (hz_bits == 12)
+        {
+          gen.stash[1] = static_cast<unsigned char>(gen.frame.hz/1000);
+          gen.pos = 1;
+        }
+        else
+        {
+          gen_put16(&gen.stash[0], static_cast<unsigned short>(gen.frame.hz));
+          gen.pos = 0;
+        }
+        return;
+      }
+      [[fallthrough]];
+    default:
+      gen.state = State::PrefixChecksum;
+      break;
+    }
+  }
 #pragma endregion
 
 #pragma region "ScarfSparrow/Flac/Generator / namespace-local"
+  std::size_t generate_sync(Generator& gen, unsigned char* ptr, std::size_t len)
+  {
+    if (gen.broken() || gen.last)
+      return 0;
+    for (std::size_t i = 0; i < len; ++i)
+    {
+      switch (gen.state)
+      {
+      case State::Sync:
+        if (gen.pos == 0)
+        {
+          if (!generate_sync_prepare(gen))
+            return i;
+        }
+        ptr[i] = gen.stash[gen.pos];
+        gen.cycleSyncSum(gen.stash[gen.pos]);
+        gen.pos += 1;
+        if (gen.pos >= 4)
+        {
+          gen.state = State::Coded;
+          gen.pos = 0;
+        }
+        break;
+      case State::Coded:
+        if (gen.pos == 0)
+          generate_coded(gen);
+        ptr[i] = gen.stash[gen.pos];
+        gen.cycleSyncSum(gen.stash[gen.pos]);
+        if (gen.pos >= gen.length)
+          generate_postCoded(gen);
+        break;
+      case State::BlockSize:
+      case State::Hertz:
+      case State::TenHertz:
+        ptr[i] = gen.stash[gen.pos];
+        gen.cycleSyncSum(gen.stash[gen.pos]);
+        if (gen.pos >= 2)
+          generate_postCoded(gen);
+        break;
+      case State::PrefixChecksum:
+        ptr[i] = gen.sync_crc;
+        gen.cycleFootSum(gen.sync_crc);
+        gen.channel_index = 0;
+        gen.state = State::Subframe_Line;
+        break;
+      default:
+        break;
+      }
+    }
+    return len;
+  }
+
   std::size_t generate(Generator& gen, unsigned char* ptr, std::size_t len)
   {
     if (gen.broken() || gen.last)
@@ -156,12 +419,17 @@ namespace ScarfSparrow::Flac {
           ptr[i] = 0;
         gen.pos += 1;
         if (gen.pos >= 4 && gen.pos - 4 >= gen.length)
+        {
+          gen.pos = 0;
           gen.state = State::Sync;
+        }
         break;
       case State::Broken:
         return 0;
       default:
-        return i;
+        if (!generate_sync(gen, &ptr[i], 1))
+          return i;
+        break;
       }
       gen.fullpos += 1;
       // Trip the latch.

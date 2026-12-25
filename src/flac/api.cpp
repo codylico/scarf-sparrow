@@ -87,4 +87,25 @@ namespace ScarfSparrow::Flac
     auto const item = factor32_item(sample_bits);
     return u32*item.factor | ((~(~0u << sample_bits) & u32) >> item.param);
   }
+
+#pragma region "ScarfSparrow/Flac/Transcoder / methods"
+  void Transcoder::cycleSyncSum(unsigned char ch) noexcept
+  {
+    unsigned sync_tmp = sync_crc;
+    for (int i = 0; i < 8; ++i)
+    {
+      unsigned next = sync_tmp<<1;
+      if ((sync_tmp ^ (ch<<i))&1u)
+        next = next^7; // x^2 + x^1 + x^0
+      sync_tmp = next;
+    }
+    sync_crc = static_cast<unsigned char>(sync_tmp);
+    cycleFootSum(ch);
+  }
+
+  void Transcoder::cycleFootSum(unsigned char ch) noexcept
+  {
+    // TODO: hello
+  }
+#pragma endregion
 }
