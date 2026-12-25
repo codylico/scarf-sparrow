@@ -659,16 +659,6 @@ namespace ScarfSparrow::Flac
 #pragma endregion
 
 #pragma region "ScarfSparrow/Flac/Parser / namespace-local"
-  void Parser::reserve()
-  {
-    for (auto& v : workbench)
-      v.reserve(65535);
-    for (auto& v : stage)
-      v.reserve(65535);
-  }
-#pragma endregion
-
-#pragma region "ScarfSparrow/Flac/Parser / namespace-local"
   bool parse(Parser& parser, unsigned char const* ptr, std::size_t len)
   {
     for (std::size_t i = 0; i < len; ++i)

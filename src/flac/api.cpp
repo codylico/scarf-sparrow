@@ -107,5 +107,11 @@ namespace ScarfSparrow::Flac
   {
     // TODO: hello
   }
+
+  void Transcoder::reserve()
+  {
+    for (auto& v : stage)
+      v.reserve(65535);
+  }
 #pragma endregion
 }

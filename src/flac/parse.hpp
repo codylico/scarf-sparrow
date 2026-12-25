@@ -17,13 +17,6 @@ namespace ScarfSparrow::Flac
   {
     Sink* sink_ptr = nullptr;
     std::array<unsigned char, 4> sync_check = {};
-    /** @brief Byte position of first frame. */
-    std::size_t first_frame = static_cast<std::size_t>(-1);
-    std::array<int, 32> coeffs = {};
-    std::array<int, 32> past = {};
-    std::array<std::vector<int>, 2> workbench;
-    std::array<std::vector<SampleU32>, 8> stage;
-    void reserve();
     unsigned char& wasted() noexcept { return stash[1]; }
     constexpr unsigned char wasted() const { return stash[1]; }
     unsigned char& bitpos() noexcept { return stash[3]; }

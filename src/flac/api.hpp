@@ -122,6 +122,12 @@ namespace ScarfSparrow::Flac
     std::array<unsigned char, 18> stash = {};
     std::vector<SeekPoint> seeks;
 
+    /** @brief Byte position of first frame. */
+    std::size_t first_frame = static_cast<std::size_t>(-1);
+    std::array<int, 32> coeffs = {};
+    std::array<int, 32> past = {};
+    std::array<std::vector<SampleU32>, 8> stage;
+
     State trap() noexcept
     {
       state = State::Broken;
@@ -130,6 +136,8 @@ namespace ScarfSparrow::Flac
     constexpr bool broken() const { return state == State::Broken; }
     void cycleSyncSum(unsigned char ch) noexcept;
     void cycleFootSum(unsigned char ch) noexcept;
+    /** @brief Ensure space on the stage for samples. */
+    void reserve();
   };
 
 
