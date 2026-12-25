@@ -101,6 +101,7 @@ namespace ScarfSparrow::Flac
     std::size_t coded = 0;
 
     SampleU32 extend(SampleU32 u32) const noexcept;
+    SampleU32 shrink(SampleU32 u32) const noexcept;
   };
 
   SampleU32 frame_extend(SampleU32 u32, int sample_bits) noexcept;

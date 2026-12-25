@@ -93,6 +93,12 @@ namespace ScarfSparrow::Flac
     auto const item = factor32_item(sample_bits);
     return u32*item.factor | ((~(~0u << sample_bits) & u32) >> item.param);
   }
+  SampleU32 FrameInfo::shrink(SampleU32 u32) const noexcept
+  {
+    auto const item = factor32_item(sample_bits);
+    assert(item.factor > 0u);
+    return (u32/item.factor) | ((u32&0x80000000)?~(~0u>>(32-sample_bits)):0u);
+  }
 #pragma endregion
 
 #pragma region "ScarfSparrow/Flac/Transcoder / methods"

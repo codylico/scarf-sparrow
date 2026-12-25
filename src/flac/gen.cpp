@@ -4,6 +4,8 @@
 #include <utility>
 #include <limits>
 #include <cstring>
+#include <cmath>
+#include <cassert>
 
 #if (defined __cpp_lib_bitops)
 #  include <bit>
@@ -273,10 +275,212 @@ namespace ScarfSparrow::Flac {
       break;
     }
   }
+  void generate_resolveSides(Generator& gen)
+  {
+    for (auto& platform : gen.stage)
+    {
+      for (auto& sample : platform)
+        sample = gen.frame.shrink(sample);
+    }
+    auto& raw_left = gen.stage[0];
+    auto& raw_right = gen.stage[1];
+    switch (gen.frame.channels)
+    {
+    case FrameChannels::MidSide:
+      for (std::size_t i = 0; i < raw_left.size(); ++i)
+      {
+        int const left = static_cast<int>(raw_left[i]);
+        int const right = static_cast<int>(raw_right[i]);
+        // TODO: Decide if `left+(right-left)/2` is better.
+        raw_left[i] = static_cast<SampleU32>((left+right) / 2);
+        raw_right[i] = static_cast<SampleU32>(right-left);
+      }
+      break;
+    case FrameChannels::LeftSide:
+      for (std::size_t i = 0; i < raw_left.size(); ++i)
+        raw_right[i] -= raw_left[i];
+      break;
+    case FrameChannels::SideRight:
+      for (std::size_t i = 0; i < raw_left.size(); ++i)
+        raw_left[i] = raw_right[i] - raw_left[i];
+      break;
+    default:
+      break;
+    }
+  }
+
+  static constexpr unsigned genMaxWarmup = 4;
+  static constexpr unsigned genMatrixWarmup = genMaxWarmup*genMaxWarmup;
+  /** @brief Row-major matrix. */
+  using GenMatrix = std::array<double, genMatrixWarmup>;
+  void gen_swapRows(GenMatrix& mat, std::size_t r1, std::size_t r2) noexcept
+  {
+    assert(r1 < genMaxWarmup);
+    assert(r2 < genMaxWarmup);
+    auto const start1 = r1*genMaxWarmup;
+    auto const start2 = r2*genMaxWarmup;
+    for (std::size_t i = 0; i < genMaxWarmup; ++i)
+      std::swap(mat[start1+i], mat[start2+i]);
+  }
+  void gen_subtractRow(GenMatrix& mat, std::size_t dst, std::size_t src, double factor) noexcept
+  {
+    assert(dst < genMaxWarmup);
+    assert(src < genMaxWarmup);
+    auto const dst_start = dst*genMaxWarmup;
+    auto const src_start = src*genMaxWarmup;
+    for (std::size_t i = 0; i < genMaxWarmup; ++i)
+      mat[dst_start+i] -= factor*mat[src_start+i];
+  }
+  void gen_divideRow(GenMatrix& mat, std::size_t r, double factor) noexcept
+  {
+    assert(r < genMaxWarmup);
+    auto const start = r*genMaxWarmup;
+    for (std::size_t i = 0; i < genMaxWarmup; ++i)
+      mat[start+i] /= factor;
+  }
+  /**
+   * @brief Invert a matrix.
+   * @param[out] out inverse on success
+   * @param in matrix to invert
+   * @return whether an inverse was found
+   */
+  bool gen_matinv(GenMatrix& out, GenMatrix const& in) noexcept
+  {
+    GenMatrix clobber = in;
+    GenMatrix draft = {};
+    // Prefill draft with identity.
+    for (std::size_t j = 0; j < draft.size(); ++j)
+      draft[j] = (j/genMaxWarmup == j%genMaxWarmup) ? 1.0 : 0.0;
+    // Gauss-Siedel.
+    for (std::size_t i = 0; i < genMaxWarmup; ++i)
+    {
+      // Find the biggest row.
+      double anchor = std::fabs(clobber[i*genMaxWarmup + i]);
+      std::size_t anchor_row = i;
+      for (std::size_t k = i+1; k < genMaxWarmup; ++k)
+      {
+        double const candidate = std::fabs(clobber[k*genMaxWarmup + i]);
+        if (!(candidate > anchor))
+          continue;
+        anchor = candidate;
+        anchor_row = k;
+      }
+      if (!(anchor > std::numeric_limits<double>::epsilon()))
+      {
+        // Either guitar string (NaN) or close to zero; not invertible.
+        return false;
+      }
+      gen_swapRows(draft, i, anchor_row);
+      gen_swapRows(clobber, i, anchor_row);
+
+      anchor = clobber[i*genMaxWarmup + i];
+      // Cancel it out.
+      for (std::size_t k = i+1; k < genMaxWarmup; ++k)
+      {
+        double const factor = clobber[k*genMaxWarmup+i]/anchor;
+        gen_subtractRow(draft, k, i, factor);
+        gen_subtractRow(clobber, k, i, factor);
+        // Stabilize.
+        clobber[k*genMaxWarmup+i] = 0.0;
+      }
+    }
+
+    // Back-substitute.
+    for (std::size_t rev_i = 0; rev_i < genMaxWarmup; ++rev_i)
+    {
+      std::size_t const i = genMaxWarmup - rev_i - 1;
+      double const anchor = clobber[i*genMaxWarmup+i];
+      gen_divideRow(draft, i, anchor);
+      gen_divideRow(clobber, i, anchor);
+      // Stabilize.
+      clobber[i*genMaxWarmup+i] = 1.0;
+
+      // Apply backward.
+      for (std::size_t rev_k = rev_i+1; rev_k < genMaxWarmup; ++rev_k)
+      {
+        std::size_t const k = genMaxWarmup - rev_k - 1;
+        double const factor = clobber[k*genMaxWarmup+i];
+        gen_subtractRow(draft, k, i, factor);
+        gen_subtractRow(clobber, k, i, factor);
+        // Stabilize.
+        clobber[k*genMaxWarmup+i] = 0.0;
+      }
+    }
+    out = draft;
+    return true;
+  }
+
+  double gen_virtualOrtho(std::vector<SampleU32> const& channel, std::size_t r, std::size_t c) noexcept
+  {
+    if (channel.size() < genMaxWarmup || r >= channel.size() - genMaxWarmup)
+      return 0.0;
+    return static_cast<double>(static_cast<int>(channel[genMaxWarmup+r-c-1]));
+  }
+  double gen_virtualTranspose(std::vector<SampleU32> const& channel, std::size_t r, std::size_t c) noexcept
+  {
+    return gen_virtualOrtho(channel, c, r);
+  }
+  void generate_coeffs(Generator& gen)
+  {
+    auto const& channel = gen.stage[gen.channel_index];
+    if (channel.size() <= genMaxWarmup)
+    {
+      // TODO: Use Verbatim here.
+      gen.trap();
+      return;
+    }
+    // Compose the linear regression.
+    GenMatrix aTa = {};
+    std::size_t const constraint = channel.size() - genMaxWarmup;
+    for (unsigned j = 0; j < aTa.size(); ++j)
+    {
+      unsigned const row = j/genMaxWarmup;
+      unsigned const col = j%genMaxWarmup;
+      double sum = 0.0;
+      for (std::size_t k = 0; k < constraint; ++k)
+        sum += gen_virtualTranspose(channel, row, k) * gen_virtualOrtho(channel, k, col);
+      aTa[j] = sum;
+    }
+
+    std::array<double, genMaxWarmup> aTb = {};
+    for (unsigned i = 0; i < aTb.size(); ++i)
+    {
+      double sum = 0.0;
+      for (std::size_t k = 0; k < constraint; ++k)
+        sum += gen_virtualTranspose(channel, i, k) * static_cast<int>(channel[k+genMaxWarmup]);
+      aTb[i] = sum;
+    }
+
+    // Invert the matrix.
+    GenMatrix aTa_inv = {};
+    if (!gen_matinv(aTa_inv, aTa))
+    {
+      // TODO: Use Verbatim here too.
+      gen.trap();
+    }
+
+    // Compute $\hat{x}$.
+    std::array<double, genMaxWarmup> coeffs_draft = {};
+    for (std::size_t i = 0; i < coeffs_draft.size(); ++i)
+    {
+      double sum = 0.0;
+      for (std::size_t k = 0; k < genMaxWarmup; ++k)
+        sum += aTa_inv[i*genMaxWarmup + k] * aTb[k];
+      coeffs_draft[i] = sum;
+    }
+
+    // Decide on the factor.
+    gen.trap();
+  }
+
   void generate_loadSamples(Generator& gen)
   {
     if (gen.channel_index > 0)
+    {
+      // Generate subframe coefficients.
+      generate_coeffs(gen);
       return;
+    }
     auto const count = channel_count(gen.frame.channels);
     for (unsigned i = 0; i < count; ++i)
     {
@@ -285,7 +489,12 @@ namespace ScarfSparrow::Flac {
       std::fill(channel.begin(), channel.end(), 0);
       gen.src_ptr->give(channel.data(), channel.size(), gen.sample_pos, i);
     }
+    // Negotiate channels.
+    generate_resolveSides(gen);
+    // Generate subframe coefficients.
+    generate_coeffs(gen);
   }
+
   unsigned char generate_subframe(Generator& gen)
   {
     switch (gen.state)
