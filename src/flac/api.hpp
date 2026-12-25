@@ -167,6 +167,71 @@ namespace ScarfSparrow::Flac
     void cycleFootSum(unsigned char ch) noexcept;
     /** @brief Ensure space on the stage for samples. */
     void reserve();
+
+    /**
+     * @defgroup stash-alias Stash alias
+     *
+     * Stash aliases reuse the scratch space (`stash`) for holding subframe parameters.
+     */
+
+    /**
+     * @ingroup stash-alias
+     * @return Bit position within an unaligned integer.
+     */
+    unsigned char& bitpos() noexcept { return stash[3]; }
+    /**
+     * @ingroup stash-alias
+     * @return Bit position within an unaligned integer.
+     */
+    constexpr unsigned char bitpos() const { return stash[3]; }
+    /**
+     * @ingroup stash-alias
+     * @return Bit length of the current unaligned integer.
+     */
+    unsigned char& bitlen() noexcept { return stash[4]; }
+    /**
+     * @ingroup stash-alias
+     * @return Bit length of the current unaligned integer.
+     */
+    constexpr unsigned char bitlen() const { return stash[4]; }
+    /**
+     * @ingroup stash-alias
+     * @return Signed non-negative shift needed for predictions.
+     */
+    unsigned char& shift() noexcept { return stash[5]; }
+    /**
+     * @ingroup stash-alias
+     * @return Signed non-negative shift needed for predictions.
+     */
+    constexpr unsigned char shift() const { return stash[5]; }
+    /**
+     * @ingroup stash-alias
+     * @return Rice code prefix.
+     */
+    unsigned char& ricePrefix() noexcept { return stash[2]; }
+    /**
+     * @ingroup stash-alias
+     * @return Rice code prefix.
+     */
+    constexpr unsigned char ricePrefix() const { return stash[2]; }
+    /**
+     * @ingroup stash-alias
+     * @return Count of wasted less-significant bits in samples.
+     */
+    unsigned char& wasted() noexcept { return stash[1]; }
+    /**
+     * @ingroup stash-alias
+     * @return Count of wasted less-significant bits in samples.
+     */
+    constexpr unsigned char wasted() const { return stash[1]; }
+    /**
+     * @ingroup stash-alias
+     * @return bit depth of warm-up samples
+     */
+    constexpr unsigned char warm_bits() const
+    {
+      return static_cast<unsigned char>(frame.sample_bits - wasted() + channel_is_side(frame.channels, channel_index));
+    }
   };
 
 
