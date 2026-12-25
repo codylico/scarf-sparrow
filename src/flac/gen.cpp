@@ -273,6 +273,35 @@ namespace ScarfSparrow::Flac {
       break;
     }
   }
+  void generate_loadSamples(Generator& gen)
+  {
+    if (gen.channel_index > 0)
+      return;
+    auto const count = channel_count(gen.frame.channels);
+    for (unsigned i = 0; i < count; ++i)
+    {
+      auto& channel = gen.stage[i];
+      channel.resize(gen.frame.block_size);
+      std::fill(channel.begin(), channel.end(), 0);
+      gen.src_ptr->give(channel.data(), channel.size(), gen.sample_pos, i);
+    }
+  }
+  unsigned char generate_subframe(Generator& gen)
+  {
+    switch (gen.state)
+    {
+    case State::Subframe_Line:
+      // Grab a block.
+      if (!gen.src_ptr)
+      {
+        gen.trap();
+        return 1;
+      }
+      generate_loadSamples(gen);
+      return 0;
+
+    }
+  }
 #pragma endregion
 
 #pragma region "ScarfSparrow/Flac/Generator / namespace-local"
@@ -323,8 +352,15 @@ namespace ScarfSparrow::Flac {
         gen.state = State::Subframe_Line;
         break;
       default:
-        gen.trap();
-        return i;
+        if (gen.state < State::Subframe_Line)
+        {
+          gen.trap();
+          return i;
+        }
+        ptr[i] = 0;
+        for (int j = 7; j >= 0; --j)
+          ptr[i] |= ((generate_subframe(gen)&1u) << j);
+        break;
       }
     }
     return len;
