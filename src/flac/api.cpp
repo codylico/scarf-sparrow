@@ -95,7 +95,7 @@ namespace ScarfSparrow::Flac
     for (int i = 0; i < 8; ++i)
     {
       unsigned next = sync_tmp<<1;
-      if ((sync_tmp ^ (ch<<i))&1u)
+      if ((sync_tmp ^ (ch<<i))&128u)
         next = next^7; // x^2 + x^1 + x^0
       sync_tmp = next;
     }

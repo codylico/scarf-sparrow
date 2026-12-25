@@ -173,6 +173,7 @@ namespace ScarfSparrow
   }
   void FlacDefaultSource::framePrepare(Flac::FrameInfo& frame)
   {
+    frame.block_size = static_cast<unsigned short>(channels.front().size());
   }
 #pragma endregion
 
@@ -231,6 +232,7 @@ namespace ScarfSparrow
       return 0;
     if (src.hz == 0)
     {
+      // Skip over the StreamInfo.
       src.hz = info.hz;
       src.box_size = static_cast<unsigned>(inputs.front().size());
       src.active = static_cast<unsigned>(inputs.size());
@@ -270,6 +272,7 @@ namespace ScarfSparrow
     total = 0;
     end = false;
     buffer = {};
+    gen.src_ptr = &src;
     return true;
   }
 
@@ -290,13 +293,12 @@ namespace ScarfSparrow
   bool FlacOStreamNode::next_frame()
   {
     if (end)
-      return true;
-    if (gen.fullpos == 0)
+      return false;
+    gen.frame_latch = true;
+    if (!flacstream_generate(gen, *stream))
     {
-      // Skip over the StreamInfo.
-      gen.frame_latch = true;
-      if (!flacstream_generate(gen, *stream))
-        end = true;
+      end = true;
+      return false;
     }
     return true;
   }

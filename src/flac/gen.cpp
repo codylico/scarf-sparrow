@@ -278,10 +278,10 @@ namespace ScarfSparrow::Flac {
 #pragma region "ScarfSparrow/Flac/Generator / namespace-local"
   std::size_t generate_sync(Generator& gen, unsigned char* ptr, std::size_t len)
   {
-    if (gen.broken() || gen.last)
-      return 0;
     for (std::size_t i = 0; i < len; ++i)
     {
+      if (gen.broken() || gen.last)
+        return i;
       switch (gen.state)
       {
       case State::Sync:
@@ -304,6 +304,7 @@ namespace ScarfSparrow::Flac {
           generate_coded(gen);
         ptr[i] = gen.stash[gen.pos];
         gen.cycleSyncSum(gen.stash[gen.pos]);
+        gen.pos += 1;
         if (gen.pos >= gen.length)
           generate_postCoded(gen);
         break;
@@ -322,7 +323,8 @@ namespace ScarfSparrow::Flac {
         gen.state = State::Subframe_Line;
         break;
       default:
-        break;
+        gen.trap();
+        return i;
       }
     }
     return len;
