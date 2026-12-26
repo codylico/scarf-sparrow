@@ -589,7 +589,7 @@ namespace ScarfSparrow::Flac {
       return (x & 0x80000000) ? ((~x + 1u) << 1u)|1u : (x << 1u);
   }
 
-  static void generate_cookRiceBySpan(Generator& gen) noexcept
+  static void generate_calculateRiceBySpan(Generator& gen) noexcept
   {
     auto& channel = gen.stage[gen.channel_index];
     std::size_t const divisions = channel.size() >> gen.fence();
@@ -638,7 +638,7 @@ namespace ScarfSparrow::Flac {
   unsigned generate_residue(Generator& gen, std::vector<SampleU32>& channel) noexcept
   {
     auto& sample = channel[gen.pos];
-    auto const rice_stalk = static_cast<SampleU32>(1u<<gen.rice());
+    auto const partition = static_cast<SampleU32>(1u<<gen.rice());
     unsigned out_bit = {};
     switch (gen.ash())
     {
@@ -646,9 +646,9 @@ namespace ScarfSparrow::Flac {
       gen.ash() = 1;
       [[fallthrough]];
     case 1:
-      if (sample >= rice_stalk)
+      if (sample >= partition)
       {
-        sample -= rice_stalk;
+        sample -= partition;
         return 0;
       }
       out_bit = 1;
@@ -783,7 +783,7 @@ namespace ScarfSparrow::Flac {
       {
         gen.state = State::ResidueParameter;
         gen.bitpos() = 0;
-        generate_cookRiceBySpan(gen);
+        generate_calculateRiceBySpan(gen);
       }
       return 0;
     case State::ResidueParameter:
