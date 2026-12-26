@@ -123,7 +123,7 @@ namespace ScarfSparrow::Flac
     for (int i = 0; i < 8; ++i)
     {
       unsigned next = foot_tmp<<1;
-      if ((foot_tmp ^ (ch<<i))&128u)
+      if (((foot_tmp>>8) ^ (ch<<i))&128u)
         next = next^0x8005; // x^15 + x^2 + x^0
       foot_tmp = next;
     }
