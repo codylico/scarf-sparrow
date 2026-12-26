@@ -593,7 +593,6 @@ namespace ScarfSparrow::Flac {
   {
     auto& channel = gen.stage[gen.channel_index];
     std::size_t const divisions = channel.size() >> gen.fence();
-    // FIXME: `start_shifted` is wrong.
     std::size_t const start_shifted = divisions > 0 ? (gen.pos  - gen.pos % divisions) : 0;
     std::size_t const stop = start_shifted + divisions;
     unsigned averager = 0;
@@ -621,7 +620,7 @@ namespace ScarfSparrow::Flac {
       gen.record(sample);
     }
     std::size_t const upperBound = (gen.ricelen() > 4 ? 30 : 14);
-    auto const pre_rice = std::min<std::size_t>(upperBound, averager / this_division + 1);
+    auto const pre_rice = std::min<std::size_t>(upperBound, averager / this_division);
     std::size_t total = pre_rice * this_division;
     for (std::size_t j = gen.pos; j < stop; ++j)
     {
