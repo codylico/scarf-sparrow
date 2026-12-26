@@ -158,6 +158,24 @@ namespace ScarfSparrow::Flac {
 #endif //__cpp_lib_bitops
   }
 
+  static unsigned gen_measureResidual(unsigned x) noexcept
+  {
+    unsigned num = x;
+#if (defined __cpp_lib_bitops)
+    return std::numeric_limits<std::size_t>::digits - std::countl_zero(num);
+#else
+    int count = 0;
+    for (std::size_t i = 0; i < std::numeric_limits<std::size_t>::digits; ++i)
+    {
+      if (!num)
+        return 1+count;
+      num >>= 1;
+      count += 1;
+    }
+    return count;
+#endif //__cpp_lib_bitops
+  }
+
   static State gen_validateStreamInfo(Generator& gen) noexcept
   {
     auto const& info = gen.info;
@@ -175,6 +193,7 @@ namespace ScarfSparrow::Flac {
   bool generate_sync_prepare(Generator& gen)
   {
     gen.sync_crc = 0;
+    gen.foot_crc = 0;
     if (!gen.src_ptr)
     {
       gen.last = true;
@@ -202,7 +221,7 @@ namespace ScarfSparrow::Flac {
     else if (gen.frame.hz == 0)
       gen.frame.hz = gen.info.hz;
     if (gen.frame.sample_bits != 0
-    &&  (gen.info.sample_bits != gen.frame.hz || gen.frame.sample_bits > 32))
+    &&  (gen.info.sample_bits != gen.frame.sample_bits || gen.frame.sample_bits > 32))
     {
       gen.trap();
       return false;
@@ -492,6 +511,7 @@ namespace ScarfSparrow::Flac {
 
     // Decide on the coefficients.
     unsigned coeff_count = genMaxWarmup;
+    /*
     for (; coeff_count > 0; --coeff_count)
     {
       if (std::fabs(coeffs_draft[coeff_count-1]) >= genZeroLevel)
@@ -500,6 +520,7 @@ namespace ScarfSparrow::Flac {
     }
     if (coeff_count == 0)
       return false;
+    */
     // Decide on the shift amount.
     int shift = (gen.frame.sample_bits/2);
     for (std::size_t i = coeff_count; i < channel.size(); ++i)
@@ -563,10 +584,105 @@ namespace ScarfSparrow::Flac {
       gen.stash.front() = 1;
   }
 
+  static constexpr SampleU32 gen_fold(SampleU32 x)
+  {
+      return (x & 0x80000000) ? ((~x + 1u) << 1u)|1u : (x << 1u);
+  }
+
+  static void generate_cookRiceBySpan(Generator& gen) noexcept
+  {
+    auto& channel = gen.stage[gen.channel_index];
+    std::size_t const divisions = channel.size() >> gen.fence();
+    // FIXME: `start_shifted` is wrong.
+    std::size_t const start_shifted = divisions > 0 ? (gen.pos  - gen.pos % divisions) : 0;
+    std::size_t const stop = start_shifted + divisions;
+    unsigned averager = 0;
+    if (stop <= gen.pos)
+    {
+      gen.trap();
+      return;
+    }
+    std::size_t const this_division = stop - gen.pos;
+    gen.length = static_cast<unsigned>(this_division);
+    for (std::size_t j = gen.pos; j < stop; ++j)
+    {
+      int const sample = channel[j];
+      int predict = 0;
+      // Apply to coefficients.
+      for (std::size_t i = 0; i < gen.coeffs.size(); ++i)
+        predict += gen.coeffs[i] * gen.past[i];
+      auto const shifted_predict = (predict & 0x80000000 ? ~(~0u >> gen.shift()) : 0)
+        | (static_cast<SampleU32>(predict) >> gen.shift());
+      auto const residual = static_cast<SampleU32>(channel[j] - static_cast<int>(shifted_predict));
+      auto const prefold = gen_fold(residual);
+      auto const crumb_size = gen_measureResidual(prefold);
+      averager += crumb_size;
+      channel[j] = prefold;
+      gen.record(sample);
+    }
+    std::size_t const upperBound = (gen.ricelen() > 4 ? 30 : 14);
+    auto const pre_rice = std::min<std::size_t>(upperBound, averager / this_division + 1);
+    std::size_t total = pre_rice * this_division;
+    for (std::size_t j = gen.pos; j < stop; ++j)
+    {
+      total += (channel[j] >> pre_rice);
+    }
+    // Total is a bit count.
+    if (total >= this_division * gen.frame.sample_bits)
+    {
+      // TODO: Escape this section.
+    }
+    gen.ash() = 0;
+    gen.rice() = static_cast<unsigned char>(pre_rice);
+  }
+
+  unsigned generate_residue(Generator& gen, std::vector<SampleU32>& channel) noexcept
+  {
+    auto& sample = channel[gen.pos];
+    auto const rice_stalk = static_cast<SampleU32>(1u<<gen.rice());
+    unsigned out_bit = {};
+    switch (gen.ash())
+    {
+    case 0:
+      gen.ash() = 1;
+      [[fallthrough]];
+    case 1:
+      if (sample >= rice_stalk)
+      {
+        sample -= rice_stalk;
+        return 0;
+      }
+      out_bit = 1;
+      if (gen.rice() == 0)
+        break;
+      gen.ash() = 2;
+      gen.bitpos() = 0;
+      return out_bit;
+    default:
+      out_bit = (sample >> (gen.rice() - gen.bitpos() - 1))&1u;
+      gen.bitpos() += 1;
+      if (gen.bitpos() >= gen.rice())
+        break;
+      return out_bit;
+    }
+    gen.ash() = 0;
+    gen.pos += 1;
+    if (gen.pos >= channel.size())
+    {
+      gen.channel_index += 1;
+      gen.state = (gen.channel_index >= channel_count(gen.frame.channels)
+        ? State::SubframeEnding : State::Subframe_Line);
+      gen.pos = 0;
+    }
+    else if (gen.pos >= gen.length)
+      gen.state = State::ResidueParameter;
+    return out_bit;
+  }
+
   unsigned char generate_subframe(Generator& gen)
   {
     unsigned out_bit = {};
-    auto const& channel = gen.stage[gen.channel_index];
+    auto& channel = gen.stage[gen.channel_index];
     switch (gen.state)
     {
     case State::Subframe_Line:
@@ -604,6 +720,7 @@ namespace ScarfSparrow::Flac {
       gen.bitpos() += 1;
       if (gen.bitpos() < gen.bitlen())
         return out_bit;
+      gen.record(static_cast<int>(channel[gen.pos]));
       gen.pos += 1;
       gen.bitpos() = 0;
       if (gen.pos >= gen.length)
@@ -614,7 +731,7 @@ namespace ScarfSparrow::Flac {
       }
       return static_cast<unsigned char>(out_bit);
     case State::CoeffBits:
-      out_bit = (gen.bitlen() >> (3-gen.pos))&1u;
+      out_bit = ((gen.bitlen()-1u) >> (3-gen.pos))&1u;
       gen.pos += 1;
       if (gen.pos >= 4)
       {
@@ -644,10 +761,12 @@ namespace ScarfSparrow::Flac {
       {
         gen.pos = 0;
         gen.state = State::ResiduePrefix;
+        gen.ricelen() = (gen.frame.sample_bits > 16 ? 5 : 4);
+        gen.ricePrefix() = gen.ricelen() - 4;
       }
       return static_cast<unsigned char>(out_bit);
     case State::ResiduePrefix:
-      out_bit = (gen.pos == 1 && gen.frame.sample_bits > 16 ? 1 : 0);
+      out_bit = (gen.ricePrefix() >> (1-gen.pos));
       gen.pos += 1;
       if (gen.pos >= 2)
       {
@@ -655,9 +774,32 @@ namespace ScarfSparrow::Flac {
         unsigned char const header = gen.stash.front();
         gen.pos = (header >= 32 ? header-31 : header-8);
         gen.state = State::Fence;
+        gen.bitpos() = 0;
       }
       return out_bit;
-      \
+    case State::Fence:
+      out_bit = (gen.fence() >> (3-gen.bitpos()));
+      gen.bitpos() += 1;
+      if (gen.bitpos() >= 4)
+      {
+        gen.state = State::ResidueParameter;
+        gen.bitpos() = 0;
+        generate_cookRiceBySpan(gen);
+      }
+      return 0;
+    case State::ResidueParameter:
+      out_bit = (gen.rice() >> (gen.ricelen()-gen.bitpos()-1));
+      gen.bitpos() += 1;
+      if (gen.bitpos() >= gen.ricelen())
+      {
+        gen.state = State::Residue;
+        gen.bitpos() = 0;
+      }
+      return out_bit;
+    case State::Residue:
+      return generate_residue(gen, channel);
+    case State::SubframeEnding:
+      return 0;
     case State::Broken:
       return 1;
     default:
@@ -714,6 +856,16 @@ namespace ScarfSparrow::Flac {
         gen.channel_index = 0;
         gen.state = State::Subframe_Line;
         break;
+      case State::SubframeEnding:
+        ptr[i] = (gen.foot_crc >> ((1 - gen.pos)*8));
+        gen.pos += 1;
+        if (gen.pos >= 2)
+        {
+          gen.state = State::Sync;
+          gen.pos = 0;
+          gen.length = 0;
+        }
+        break;
       default:
         if (gen.state < State::Subframe_Line)
         {
@@ -722,7 +874,10 @@ namespace ScarfSparrow::Flac {
         }
         ptr[i] = 0;
         for (int j = 7; j >= 0; --j)
+        {
+          gen.fullbit = static_cast<unsigned char>(j);
           ptr[i] |= ((generate_subframe(gen)&1u) << j);
+        }
         gen.cycleFootSum(ptr[i]);
         break;
       }

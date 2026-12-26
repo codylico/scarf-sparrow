@@ -2,6 +2,7 @@
 #include "api.hpp"
 #include <sstream>
 #include <string>
+#include <algorithm>
 #include <iomanip>
 #include <cassert>
 
@@ -125,6 +126,12 @@ namespace ScarfSparrow::Flac
   {
     for (auto& v : stage)
       v.reserve(65535);
+  }
+
+  void Transcoder::record(int past_sample) noexcept
+  {
+    std::copy_backward(past.begin(), past.end()-1, past.end());
+    past.front() = past_sample;
   }
 #pragma endregion
 }

@@ -341,8 +341,7 @@ namespace ScarfSparrow::Flac
     auto const prediction = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
     auto const corrected = prediction + unfolded;
     channel.back() = corrected;
-    std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.end());
-    parser.past.front() = static_cast<int>(corrected);
+    parser.record(static_cast<int>(corrected));
     // Reset states.
     parser.pos = 0;
     parser.bitpos() = 0;
@@ -561,7 +560,10 @@ namespace ScarfSparrow::Flac
         if (parser.state >= State::Subframe_Line)
         {
           for (int j = 7; j >= 0; --j)
+          {
+            parser.fullbit = static_cast<unsigned char>(j);
             parser_subframe(parser, (ptr[i]>>j)&1u);
+          }
         }
         else
           parser.trap();

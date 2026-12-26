@@ -141,6 +141,8 @@ namespace ScarfSparrow::Flac
     bool frame_latch = false;
     unsigned char sync_crc = 0;
     unsigned char channel_index = 0;
+    unsigned char fullbit = 0;
+    unsigned short foot_crc = 0;
     unsigned pos = 0;
     unsigned length = 0;
     StreamInfo info;
@@ -167,6 +169,7 @@ namespace ScarfSparrow::Flac
     void cycleFootSum(unsigned char ch) noexcept;
     /** @brief Ensure space on the stage for samples. */
     void reserve();
+    void record(int past_sample) noexcept;
 
     /**
      * @defgroup stash-alias Stash alias
@@ -206,12 +209,12 @@ namespace ScarfSparrow::Flac
     constexpr unsigned char shift() const { return stash[5]; }
     /**
      * @ingroup stash-alias
-     * @return Rice code prefix.
+     * @return Rice code prefix (Rice length as encoded in stream).
      */
     unsigned char& ricePrefix() noexcept { return stash[2]; }
     /**
      * @ingroup stash-alias
-     * @return Rice code prefix.
+     * @return Rice code prefix (Rice length as encoded in stream).
      */
     constexpr unsigned char ricePrefix() const { return stash[2]; }
     /**
@@ -224,6 +227,39 @@ namespace ScarfSparrow::Flac
      * @return Count of wasted less-significant bits in samples.
      */
     constexpr unsigned char wasted() const { return stash[1]; }
+    /**
+     * @ingroup stash-alias
+     * @brief Rice code divider.
+     */
+    unsigned char& rice() noexcept { return stash[6]; }
+    /**
+     * @ingroup stash-alias
+     * @brief Rice code divider.
+     */
+    constexpr unsigned char rice() const { return stash[6]; }
+    /** @brief Subframe sample divider. */
+    unsigned char& fence() noexcept { return stash[7]; }
+    constexpr unsigned char fence() const { return stash[7]; }
+    /**
+     * @ingroup stash-alias
+     * @return Rice code length.
+     */
+    unsigned char& ricelen() noexcept { return stash[8]; }
+    /**
+     * @ingroup stash-alias
+     * @return Rice code length.
+     */
+    constexpr unsigned char ricelen() const { return stash[8]; }
+    /**
+     * @ingroup stash-alias
+     * @return Residual substate.
+     */
+    unsigned char& ash() noexcept { return stash[9]; }
+    /**
+     * @ingroup stash-alias
+     * @return Residual substate.
+     */
+    constexpr unsigned char ash() const { return stash[9]; }
     /**
      * @ingroup stash-alias
      * @return bit depth of warm-up samples
