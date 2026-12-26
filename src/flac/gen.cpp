@@ -199,6 +199,7 @@ namespace ScarfSparrow::Flac {
       gen.last = true;
       return false;
     }
+    gen.frame = {};
     gen.src_ptr->framePrepare(gen.frame);
     if (gen.frame.block_size == 0)
     {
@@ -511,16 +512,6 @@ namespace ScarfSparrow::Flac {
 
     // Decide on the coefficients.
     unsigned coeff_count = genMaxWarmup;
-    /*
-    for (; coeff_count > 0; --coeff_count)
-    {
-      if (std::fabs(coeffs_draft[coeff_count-1]) >= genZeroLevel)
-        break;
-      coeffs_draft[coeff_count-1] = 0.0;
-    }
-    if (coeff_count == 0)
-      return false;
-    */
     // Decide on the shift amount.
     int shift = (gen.frame.sample_bits/2);
     for (std::size_t i = coeff_count; i < channel.size(); ++i)
@@ -860,6 +851,7 @@ namespace ScarfSparrow::Flac {
         gen.pos += 1;
         if (gen.pos >= 2)
         {
+          gen.sample_pos += gen.stage.front().size();
           gen.state = State::Sync;
           gen.pos = 0;
           gen.length = 0;
