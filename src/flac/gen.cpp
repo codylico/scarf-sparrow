@@ -577,7 +577,7 @@ namespace ScarfSparrow::Flac {
 
   static constexpr SampleU32 gen_fold(SampleU32 x)
   {
-      return (x & 0x80000000) ? ((~x + 1u) << 1u)|1u : (x << 1u);
+      return (x & 0x80000000) ? ~(x << 1u) : (x << 1u);
   }
 
   static void generate_calculateRiceBySpan(Generator& gen) noexcept
@@ -601,7 +601,7 @@ namespace ScarfSparrow::Flac {
       // Apply to coefficients.
       for (std::size_t i = 0; i < gen.coeffs.size(); ++i)
         predict += gen.coeffs[i] * gen.past[i];
-      auto const shifted_predict = (predict & 0x80000000 ? ~(~0u >> gen.shift()) : 0)
+      auto const shifted_predict = (predict & 0x80000000u ? ~(~0u >> gen.shift()) : 0)
         | (static_cast<SampleU32>(predict) >> gen.shift());
       auto const residual = static_cast<SampleU32>(channel[j] - static_cast<int>(shifted_predict));
       auto const prefold = gen_fold(residual);
