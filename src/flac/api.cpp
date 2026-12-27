@@ -140,5 +140,23 @@ namespace ScarfSparrow::Flac
     std::copy_backward(past.begin(), past.end()-1, past.end());
     past.front() = past_sample;
   }
+
+  void Transcoder::log(std::string_view key, int value)
+  {
+    return logger.log(fullpos, fullbit, key, value);
+  }
+  void Transcoder::log(std::string_view key, SampleU32 value)
+  {
+    return logger.log(fullpos, fullbit, key, static_cast<int>(value));
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/Flac/Log / methods"
+  void TranscodeLog::log(std::size_t fullpos, unsigned char fullbit, std::string_view key, int value)
+  {
+    if (fullpos < fullstart || fullstop <= fullpos || !log_ptr)
+      return;
+    (*log_ptr) << "[log "<<fullpos<<','<<static_cast<int>(fullbit)<<" "<<key<<" = "<<value<<"]\n";
+  }
 #pragma endregion
 }

@@ -331,6 +331,7 @@ namespace ScarfSparrow::Flac
     }
     // Decode.
     SampleU32 const folded = channel.back();
+    parser.log("Residue", folded);
     SampleU32 const sign = folded & 1u;
     int const unfolded = static_cast<int>(sign ? ~(folded >> 1u) : (folded >> 1u));
     int sample = 0;
@@ -410,6 +411,7 @@ namespace ScarfSparrow::Flac
       if (parser.bitpos() >= parser.bitlen())
       {
         channel.back() = parser_signext(channel.back(), parser.bitlen());
+        parser.log("LinearWarmup", static_cast<int>(channel.back()));
         parser.past[parser.length - parser.pos - 1] = static_cast<int>(channel.back());
         parser.bitpos() = 0;
         parser.pos += 1;
@@ -436,6 +438,7 @@ namespace ScarfSparrow::Flac
       parser.pos += 1;
       if (parser.pos >= 5)
       {
+        parser.log("RightShift", parser.shift());
         parser.state = (parser.shift() >= 15 ? parser.trap() : State::Coefficients);
         parser.pos = 0;
         parser.bitpos() = 0;
@@ -447,6 +450,7 @@ namespace ScarfSparrow::Flac
       if (parser.bitpos() >= parser.bitlen())
       {
         parser.coeffs[parser.pos] = parser_signext(parser.coeffs[parser.pos], parser.bitlen());
+        parser.log("Coefficients", parser.coeffs[parser.pos]);
         parser.pos += 1;
         parser.bitpos() = 0;
       }
@@ -484,6 +488,7 @@ namespace ScarfSparrow::Flac
       parser.bitpos() += 1;
       if (parser.bitpos() >= parser.ricelen())
       {
+        parser.log("ResidueParameter", parser.rice());
         parser.state = (parser.rice() == (1u<<parser.ricelen())-1u) ? State::Escape : State::Residue;
         parser.bitpos() = 0;
         parser.pos = 0;

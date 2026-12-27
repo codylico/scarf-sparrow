@@ -4,6 +4,8 @@
 #include <vector>
 #include <string>
 #include <array>
+#include <iosfwd>
+#include <string_view>
 
 namespace ScarfSparrow::Flac
 {
@@ -132,6 +134,13 @@ namespace ScarfSparrow::Flac
 
   SampleU32 frame_extend(SampleU32 u32, int sample_bits) noexcept;
 
+  struct TranscodeLog
+  {
+    std::ostream* log_ptr = nullptr;
+    std::size_t fullstart = 0;
+    std::size_t fullstop = 128;
+    void log(std::size_t fullpos, unsigned char fullbit, std::string_view key, int value);
+  };
   struct Transcoder
   {
     State state = {};
@@ -158,6 +167,7 @@ namespace ScarfSparrow::Flac
     std::array<int, 32> coeffs = {};
     std::array<int, 32> past = {};
     std::array<std::vector<SampleU32>, 8> stage;
+    TranscodeLog logger = {};
 
     State trap() noexcept
     {
@@ -170,6 +180,9 @@ namespace ScarfSparrow::Flac
     /** @brief Ensure space on the stage for samples. */
     void reserve();
     void record(int past_sample) noexcept;
+
+    void log(std::string_view key, int value);
+    void log(std::string_view key, SampleU32 value);
 
     /**
      * @defgroup stash-alias Stash alias

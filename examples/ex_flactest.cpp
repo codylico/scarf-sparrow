@@ -1,13 +1,38 @@
 
 #include "../src/flac/parse.hpp"
+#include "../src/flac/api.hpp"
 #include <iostream>
 #include <fstream>
 #include <iomanip>
 #include <string>
+#include <string_view>
 #include <cstring>
+#include <cstdlib>
 #include <cstdlib>
 
 namespace Flac = ScarfSparrow::Flac;
+
+struct Arg
+{
+  Flac::TranscodeLog logger = {};
+  void parse(int argc, char** argv, int& argi)
+  {
+    std::string_view key = argv[argi]+1;
+    if (key == "v")
+    {
+      argi += 1;
+      if (argi >= argc)
+        return;
+      char* endptr = nullptr;
+      logger.fullstart = std::strtoul(argv[argi], &endptr, 0);
+      if (!endptr || *endptr!='-')
+        return;
+      char const* const next = endptr+1;
+      logger.fullstop = std::strtoul(next, nullptr, 0);
+      logger.log_ptr = &std::cout;
+    }
+  }
+};
 
 class TestSink : public Flac::Sink
 {
@@ -43,11 +68,12 @@ public:
   }
 };
 
-bool test_flac(std::string const& fn)
+bool test_flac(std::string const& fn, Arg& arg)
 {
   TestSink test_sink;
   Flac::Parser parser;
   parser.sink_ptr = &test_sink;
+  parser.logger = arg.logger;
   std::ifstream in(fn, std::ios_base::binary);
   std::cout << fn << std::endl;
   while (in)
@@ -65,12 +91,20 @@ bool test_flac(std::string const& fn)
   return true;
 }
 
+
 int main(int argc, char **argv)
 {
   bool ok = true;
+  Arg arg;
   for (int argi = 1; argi < argc; ++argi)
   {
-    ok &= test_flac(argv[argi]);
+    if (argv[argi][0] == '-')
+    {
+      arg.parse(argc, argv, argi);
+      continue;
+    }
+    ok &= test_flac(argv[argi], arg);
+    arg = {};
   }
   return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }
