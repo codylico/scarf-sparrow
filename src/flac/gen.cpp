@@ -593,7 +593,7 @@ namespace ScarfSparrow::Flac {
       return;
     }
     std::size_t const this_division = stop - gen.pos;
-    gen.length = static_cast<unsigned>(this_division);
+    gen.length = static_cast<unsigned>(stop);
     for (std::size_t j = gen.pos; j < stop; ++j)
     {
       int const sample = channel[j];
