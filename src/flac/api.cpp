@@ -92,13 +92,12 @@ namespace ScarfSparrow::Flac
   SampleU32 frame_extend(SampleU32 u32, int sample_bits) noexcept
   {
     auto const item = factor32_item(sample_bits);
-    return u32*item.factor | ((~(~0u << sample_bits) & u32) >> item.param);
+    auto const cut = (~(~0u << sample_bits) & u32);
+    return cut*item.factor | (cut >> item.param);
   }
   SampleU32 FrameInfo::shrink(SampleU32 u32) const noexcept
   {
-    auto const item = factor32_item(sample_bits);
-    assert(item.factor > 0u);
-    return (u32/item.factor) | ((u32&0x80000000)?~(~0u>>(32-sample_bits)):0u);
+    return (u32>>(32-sample_bits)) | ((u32&0x80000000)?~(~0u>>(32-sample_bits)):0u);
   }
 #pragma endregion
 
