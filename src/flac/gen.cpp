@@ -601,9 +601,8 @@ namespace ScarfSparrow::Flac {
       // Apply to coefficients.
       for (std::size_t i = 0; i < gen.coeffs.size(); ++i)
         predict += gen.coeffs[i] * gen.past[i];
-      auto const shifted_predict = (predict & 0x80000000u ? ~(~0u >> gen.shift()) : 0)
-        | (static_cast<SampleU32>(predict) >> gen.shift());
-      auto const residual = static_cast<SampleU32>(channel[j] - static_cast<int>(shifted_predict));
+      auto const shifted_predict = rightShift(predict, gen.shift());
+      auto const residual = channel[j] - shifted_predict;
       auto const prefold = gen_fold(residual);
       auto const crumb_size = gen_measureResidual(prefold);
       averager += crumb_size;

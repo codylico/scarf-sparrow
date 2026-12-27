@@ -97,7 +97,7 @@ namespace ScarfSparrow::Flac
   }
   SampleU32 FrameInfo::shrink(SampleU32 u32) const noexcept
   {
-    return (u32>>(32-sample_bits)) | ((u32&0x80000000)?~(~0u>>(32-sample_bits)):0u);
+    return rightShift(u32, 32-sample_bits);
   }
 #pragma endregion
 

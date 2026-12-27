@@ -43,5 +43,5 @@ if (UNIX)
   target_link_libraries(scarfsparrow_core PUBLIC "${unix_math}")
 endif ()
 
-target_link_libraries(scarfsparrow_core PRIVATE json11)
+target_link_libraries(scarfsparrow_core PRIVATE json11 PUBLIC scarfsparrow_flac)
 target_compile_features(scarfsparrow_core PUBLIC cxx_std_17)

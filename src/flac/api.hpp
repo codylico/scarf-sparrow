@@ -10,6 +10,12 @@
 namespace ScarfSparrow::Flac
 {
   using SampleU32 = decltype(0xFFffFFffU);
+
+  constexpr SampleU32 rightShift(SampleU32 x, int y)
+  {
+    return (x >> y) | ((x & ~0x7fFFffFF) ? (~(~0u >> y)) : 0);
+  }
+
   /** @brief Transcoder machine states. */
   enum class State : unsigned char
   {
