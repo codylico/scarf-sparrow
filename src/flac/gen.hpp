@@ -19,7 +19,7 @@ namespace ScarfSparrow::Flac
   struct Generator : public Transcoder
   {
     Source *src_ptr = nullptr;
-    std::size_t meta_padding = 0;
+    std::size_t meta_padding = 768;
   };
 
   /**

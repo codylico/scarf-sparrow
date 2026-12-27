@@ -1,5 +1,6 @@
 
 #include "gen.hpp"
+#include <array>
 #include <algorithm>
 #include <utility>
 #include <limits>
@@ -16,6 +17,16 @@ namespace ScarfSparrow::Flac {
   static constexpr std::array<unsigned char, 4> signature = {{0x66, 0x4C, 0x61, 0x43}};
   static constexpr std::array<unsigned char, 4> streamMetaPrefix = {{0,0,0,34}};
   static constexpr unsigned MaxPadding = 256*256*256-1;
+
+  static constexpr std::array<unsigned char, 41> emptyComment = {{
+    4,0,0,37,
+    29,0,0,0,
+    'S','c','a','r','f','S','p','a',
+    'r','r','o','w',' ','b','u','i',
+    'l','t','i','n',' ','F','L','A',
+    'C',' ','0','.','3',
+    0,0,0,0
+  }};
 
 #pragma region "ScarfSparrow/Flac/Source / interface"
   void Source::streamPrepare(StreamInfo& )
@@ -923,7 +934,7 @@ namespace ScarfSparrow::Flac {
         gen.pos += 1;
         if (gen.pos >= 38)
         {
-          gen.state = (gen.seeks.empty() && gen.meta_padding == 0 ? State::Sync : State::SeekInfo);
+          gen.state = State::MetaHeader;
           gen.pos = 0;
         }
         break;
@@ -951,10 +962,25 @@ namespace ScarfSparrow::Flac {
         if (gen.pos >= gen.length)
         {
           gen.pos = 0;
-          gen.state = (gen.meta_padding > 0 ? State::MetaHeader : State::Sync);
+          gen.state = (gen.meta_padding > 0 ? State::Padding : State::Sync);
         }
         break;
       case State::MetaHeader:
+        ptr[i] = emptyComment[gen.pos];
+        if (gen.pos == 0 && gen.seeks.empty() && gen.meta_padding == 0)
+          ptr[i] |= 128;
+        gen.pos += 1;
+        if (gen.pos < emptyComment.size())
+          break;
+        gen.pos = 0;
+        if (!gen.seeks.empty())
+          gen.state = State::SeekInfo;
+        else if (gen.meta_padding > 0)
+          gen.state = State::Padding;
+        else
+          gen.state = State::Sync;
+        break;
+      case State::Padding:
         if (gen.pos == 0)
         {
           ptr[i] = 129; // this generator puts padding at the end
