@@ -15,14 +15,17 @@ namespace Flac = ScarfSparrow::Flac;
 struct Arg
 {
   Flac::TranscodeLog logger = {};
+  unsigned pop_level = 0x3fFFffFF;
   void parse(int argc, char** argv, int& argi)
   {
     std::string_view key = argv[argi]+1;
+    if (argi == argc-1)
+    {
+      ++argi;
+      return;
+    }
     if (key == "v")
     {
-      argi += 1;
-      if (argi >= argc)
-        return;
       char* endptr = nullptr;
       logger.fullstart = std::strtoul(argv[argi], &endptr, 0);
       if (!endptr || *endptr!='-')
@@ -31,6 +34,11 @@ struct Arg
       logger.fullstop = std::strtoul(next, nullptr, 0);
       logger.log_ptr = &std::cout;
     }
+    else if (key == "p")
+    {
+      argi += 1;
+      pop_level = static_cast<unsigned>(std::strtoul(argv[argi], nullptr, 0));
+    }
   }
 };
 
@@ -38,8 +46,24 @@ class TestSink : public Flac::Sink
 {
 public:
   std::size_t frame_index = 0;
-  void take(Flac::SampleU32 const* , std::size_t , std::size_t , unsigned ) override
+  std::array<Flac::SampleU32,8> last_samples = {};
+  std::size_t popcount = 0;
+  Flac::SampleU32 pop_level = 0x3fFFffFF;
+  void take(Flac::SampleU32 const* samples, std::size_t count, std::size_t , unsigned channel) override
   {
+    auto& last_sample = last_samples[channel];
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      auto const current = samples[i];
+      unsigned diff = (current - last_sample);
+      if (diff & 0x80000000)
+        diff = ~diff + 1u;
+      if (diff >= pop_level)
+      {
+        popcount += 1;
+      }
+      last_sample = current;
+    }
   }
   void streamInfo(Flac::StreamInfo const& info) override
   {
@@ -74,6 +98,7 @@ bool test_flac(std::string const& fn, Arg& arg)
   Flac::Parser parser;
   parser.sink_ptr = &test_sink;
   parser.logger = arg.logger;
+  test_sink.pop_level = arg.pop_level;
   std::ifstream in(fn, std::ios_base::binary);
   std::cout << fn << std::endl;
   while (in)
@@ -87,6 +112,8 @@ bool test_flac(std::string const& fn, Arg& arg)
     if (!ok)
       return false;
   }
+  if (test_sink.popcount > 0)
+    std::cout << "\tpopcount: " << test_sink.popcount << std::endl;
   in.close();
   return true;
 }
