@@ -406,17 +406,15 @@ namespace ScarfSparrow::Flac
     case State::Verbatim:
       return parser_postToSink(parser);
     case State::Const:
-      channel.resize(parser.frame.block_size);
-      std::fill(channel.begin()+1, channel.end(), channel.front());
-      return parser_postToSink(parser);
+      break;
     default:
       return parser.trap();
     }
     // Fill out the samples.
-    SampleU32 filler = channel.front();
+    SampleU32 const filler = channel.front();
     channel.resize(parser.frame.block_size);
     std::fill(channel.begin(), channel.end(), filler);
-    return State::SubframeEnding;
+    return parser_postToSink(parser);
   }
 
   static void parser_subframe(Parser& parser, unsigned bit)
