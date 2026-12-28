@@ -50,6 +50,7 @@ bool get_flac_info(std::string const& fn)
     else
       std::cout << "\tseek " << point.target << " ~> " << point.offset << " (" << point.frame_samples << ")" << std::endl;
   }
+  return true;
 }
 
 int main(int argc, char **argv)

@@ -62,6 +62,7 @@ bool test_flac(std::string const& fn)
       return false;
   }
   in.close();
+  return true;
 }
 
 int main(int argc, char **argv)
