@@ -264,7 +264,6 @@ namespace ScarfSparrow::Flac
       parser.state = State::Verbatim;
       parser.length = parser.frame.block_size;
     }
-    // TODO: Support more modes.
     else
       parser.trap();
     parser.pos = 0;
@@ -304,16 +303,21 @@ namespace ScarfSparrow::Flac
     }
   }
 
-  void parser_postToSink(Parser& parser)
+  State parser_postToSink(Parser& parser)
   {
     parser.channel_index += 1;
     if (parser.channel_index < channel_count(parser.frame.channels))
     {
       parser.state = State::Subframe_Line;
-      return;
+      return State::Subframe_Line;
     }
+    parser.state = State::SubframeEnding;
+    parser.pos = 0;
     if (!parser.sink_ptr)
-      return;
+    {
+      parser.sample_pos += parser.stage[0].size();
+      return parser.trap();
+    }
     // Resolve Sides.
     parser_resolveSides(parser);
     // Ship to sink.
@@ -323,8 +327,7 @@ namespace ScarfSparrow::Flac
       sink.take(parser.stage[i].data(), parser.stage[i].size(), parser.sample_pos, i);
     }
     parser.sample_pos += parser.stage[0].size();
-    parser.state = State::SubframeEnding;
-    parser.pos = 0;
+    return State::SubframeEnding;
   }
 
   void parser_residue(Parser& parser, std::vector<SampleU32>& channel, unsigned bit)
@@ -394,20 +397,22 @@ namespace ScarfSparrow::Flac
 
   State parser_fromVerbatim(Parser& parser)
   {
+    auto& channel = parser.stage[parser.channel_index];
     switch (parser.state)
     {
     case State::FixedWarmup:
     case State::LinearWarmup:
       return parser.state+1;
     case State::Verbatim:
-      return State::SubframeEnding;
+      return parser_postToSink(parser);
     case State::Const:
-      break;
+      channel.resize(parser.frame.block_size);
+      std::fill(channel.begin()+1, channel.end(), channel.front());
+      return parser_postToSink(parser);
     default:
       return parser.trap();
     }
     // Fill out the samples.
-    auto& channel = parser.stage[parser.channel_index];
     SampleU32 filler = channel.front();
     channel.resize(parser.frame.block_size);
     std::fill(channel.begin(), channel.end(), filler);
@@ -450,6 +455,8 @@ namespace ScarfSparrow::Flac
       }
       parser_subframeLaunch(parser);
       break;
+    case State::Const:
+    case State::Verbatim:
     case State::LinearWarmup:
     case State::FixedWarmup:
       if (parser.bitpos() == 0)
@@ -460,7 +467,7 @@ namespace ScarfSparrow::Flac
       {
         channel.back() = parser_signext(channel.back(), parser.bitlen());
         parser.log("LinearWarmup", static_cast<int>(channel.back()));
-        parser.past[parser.length - parser.pos - 1] = static_cast<int>(channel.back());
+        parser.record(channel.back());
         parser.bitpos() = 0;
         parser.pos += 1;
         if (parser.pos >= parser.length)
