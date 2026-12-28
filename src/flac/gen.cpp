@@ -679,6 +679,25 @@ namespace ScarfSparrow::Flac {
     return out_bit;
   }
 
+  static void gen_postWarmup(Generator& gen)
+  {
+    gen.pos = 0;
+    switch (gen.state)
+    {
+    case State::Const:
+    case State::Verbatim:
+      gen.channel_index += 1;
+      gen.state = (gen.channel_index >= channel_count(gen.frame.channels)
+        ? State::SubframeEnding : State::Subframe_Line);
+      break;
+    default:
+      gen_postprocessCoeffs(gen);
+      gen.state = State::CoeffBits;
+      break;
+    }
+  }
+
+
   unsigned char generate_subframe(Generator& gen)
   {
     unsigned out_bit = {};
@@ -703,17 +722,29 @@ namespace ScarfSparrow::Flac {
         gen.state = State::Wasted;
       return static_cast<unsigned char>(out_bit);
     case State::Wasted:
+      gen.bitlen() = gen.warm_bits();
+      gen.bitpos() = 0;
+      gen.pos = 0;
       if (gen.stash.front() >= 32)
       {
         gen.state = State::LinearWarmup;
         gen.length = (gen.stash.front()-31);
-        gen.pos = 0;
-        gen.bitlen() = gen.warm_bits();
-        gen.bitpos() = 0;
+      }
+      else if (gen.stash.front() == 1)
+      {
+        gen.state = State::Verbatim;
+        gen.length = static_cast<unsigned>(channel.size());
+      }
+      else if (gen.stash.front() == 0)
+      {
+        gen.state = State::Const;
+        gen.length = 1;
       }
       else
-        gen.trap(); // TODO: Verbatim and Const
+        gen.trap();
       return 0;
+    case State::Const:
+    case State::Verbatim:
     case State::LinearWarmup:
       assert(gen.pos < channel.size());
       out_bit = ((channel[gen.pos]>>(gen.bitlen()-gen.bitpos()-1))&1u);
@@ -724,11 +755,7 @@ namespace ScarfSparrow::Flac {
       gen.pos += 1;
       gen.bitpos() = 0;
       if (gen.pos >= gen.length)
-      {
-        gen_postprocessCoeffs(gen);
-        gen.pos = 0;
-        gen.state = State::CoeffBits;
-      }
+        gen_postWarmup(gen);
       return static_cast<unsigned char>(out_bit);
     case State::CoeffBits:
       out_bit = ((gen.bitlen()-1u) >> (3-gen.pos))&1u;
