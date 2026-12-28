@@ -1,20 +1,69 @@
 
 #include "../src/flac/parse.hpp"
+#include "../src/flac/api.hpp"
 #include <iostream>
 #include <fstream>
 #include <iomanip>
 #include <string>
+#include <string_view>
 #include <cstring>
+#include <cstdlib>
 #include <cstdlib>
 
 namespace Flac = ScarfSparrow::Flac;
+
+struct Arg
+{
+  Flac::TranscodeLog logger = {};
+  unsigned pop_level = 0x3fFFffFF;
+  void parse(int argc, char** argv, int& argi)
+  {
+    std::string_view key = argv[argi]+1;
+    if (argi == argc-1)
+    {
+      ++argi;
+      return;
+    }
+    if (key == "v")
+    {
+      char* endptr = nullptr;
+      logger.fullstart = std::strtoul(argv[argi], &endptr, 0);
+      if (!endptr || *endptr!='-')
+        return;
+      char const* const next = endptr+1;
+      logger.fullstop = std::strtoul(next, nullptr, 0);
+      logger.log_ptr = &std::cout;
+    }
+    else if (key == "p")
+    {
+      argi += 1;
+      pop_level = static_cast<unsigned>(std::strtoul(argv[argi], nullptr, 0));
+    }
+  }
+};
 
 class TestSink : public Flac::Sink
 {
 public:
   std::size_t frame_index = 0;
-  void take(Flac::SampleU32 const* , std::size_t , std::size_t , unsigned ) override
+  std::array<Flac::SampleU32,8> last_samples = {};
+  std::size_t popcount = 0;
+  Flac::SampleU32 pop_level = 0x3fFFffFF;
+  void take(Flac::SampleU32 const* samples, std::size_t count, std::size_t , unsigned channel) override
   {
+    auto& last_sample = last_samples[channel];
+    for (std::size_t i = 0; i < count; ++i)
+    {
+      auto const current = samples[i];
+      unsigned diff = (current - last_sample);
+      if (diff & 0x80000000)
+        diff = ~diff + 1u;
+      if (diff >= pop_level)
+      {
+        popcount += 1;
+      }
+      last_sample = current;
+    }
   }
   void streamInfo(Flac::StreamInfo const& info) override
   {
@@ -43,11 +92,13 @@ public:
   }
 };
 
-bool test_flac(std::string const& fn)
+bool test_flac(std::string const& fn, Arg& arg)
 {
   TestSink test_sink;
   Flac::Parser parser;
   parser.sink_ptr = &test_sink;
+  parser.logger = arg.logger;
+  test_sink.pop_level = arg.pop_level;
   std::ifstream in(fn, std::ios_base::binary);
   std::cout << fn << std::endl;
   while (in)
@@ -61,15 +112,26 @@ bool test_flac(std::string const& fn)
     if (!ok)
       return false;
   }
+  if (test_sink.popcount > 0)
+    std::cout << "\tpopcount: " << test_sink.popcount << std::endl;
   in.close();
+  return true;
 }
+
 
 int main(int argc, char **argv)
 {
   bool ok = true;
+  Arg arg;
   for (int argi = 1; argi < argc; ++argi)
   {
-    ok &= test_flac(argv[argi]);
+    if (argv[argi][0] == '-')
+    {
+      arg.parse(argc, argv, argi);
+      continue;
+    }
+    ok &= test_flac(argv[argi], arg);
+    arg = {};
   }
   return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

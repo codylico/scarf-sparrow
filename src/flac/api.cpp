@@ -2,7 +2,9 @@
 #include "api.hpp"
 #include <sstream>
 #include <string>
+#include <algorithm>
 #include <iomanip>
+#include <cassert>
 
 namespace ScarfSparrow::Flac
 {
@@ -82,9 +84,79 @@ namespace ScarfSparrow::Flac
     }
   }
 
+#pragma region "ScarfSparrow/Flac/Transcoder / methods"
   SampleU32 FrameInfo::extend(SampleU32 u32) const noexcept
   {
-    auto const item = factor32_item(sample_bits);
-    return u32*item.factor | ((~(~0u << sample_bits) & u32) >> item.param);
+    return frame_extend(u32, sample_bits);
   }
+  SampleU32 frame_extend(SampleU32 u32, int sample_bits) noexcept
+  {
+    auto const item = factor32_item(sample_bits);
+    auto const cut = (~(~0u << sample_bits) & u32);
+    return cut*item.factor | (cut >> item.param);
+  }
+  SampleU32 FrameInfo::shrink(SampleU32 u32) const noexcept
+  {
+    return rightShift(u32, 32-sample_bits);
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/Flac/Transcoder / methods"
+  void Transcoder::cycleSyncSum(unsigned char ch) noexcept
+  {
+    unsigned sync_tmp = sync_crc;
+    for (int i = 0; i < 8; ++i)
+    {
+      unsigned next = sync_tmp<<1;
+      if ((sync_tmp ^ (ch<<i))&128u)
+        next = next^7; // x^2 + x^1 + x^0
+      sync_tmp = next;
+    }
+    sync_crc = static_cast<unsigned char>(sync_tmp);
+    cycleFootSum(ch);
+  }
+
+  void Transcoder::cycleFootSum(unsigned char ch) noexcept
+  {
+    unsigned foot_tmp = foot_crc;
+    for (int i = 0; i < 8; ++i)
+    {
+      unsigned next = foot_tmp<<1;
+      if (((foot_tmp>>8) ^ (ch<<i))&128u)
+        next = next^0x8005; // x^15 + x^2 + x^0
+      foot_tmp = next;
+    }
+    foot_crc = static_cast<unsigned short>(foot_tmp);
+  }
+
+  void Transcoder::reserve()
+  {
+    for (auto& v : stage)
+      v.reserve(65535);
+  }
+
+  void Transcoder::record(int past_sample) noexcept
+  {
+    std::copy_backward(past.begin(), past.end()-1, past.end());
+    past.front() = past_sample;
+  }
+
+  void Transcoder::log(std::string_view key, int value)
+  {
+    return logger.log(fullpos, fullbit, key, value);
+  }
+  void Transcoder::log(std::string_view key, SampleU32 value)
+  {
+    return logger.log(fullpos, fullbit, key, static_cast<int>(value));
+  }
+#pragma endregion
+
+#pragma region "ScarfSparrow/Flac/Log / methods"
+  void TranscodeLog::log(std::size_t fullpos, unsigned char fullbit, std::string_view key, int value)
+  {
+    if (fullpos < fullstart || fullstop <= fullpos || !log_ptr)
+      return;
+    (*log_ptr) << "[log "<<fullpos<<','<<static_cast<int>(fullbit)<<" "<<key<<" = "<<value<<"]\n";
+  }
+#pragma endregion
 }

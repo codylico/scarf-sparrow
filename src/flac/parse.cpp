@@ -331,6 +331,7 @@ namespace ScarfSparrow::Flac
     }
     // Decode.
     SampleU32 const folded = channel.back();
+    parser.log("Residue", folded);
     SampleU32 const sign = folded & 1u;
     int const unfolded = static_cast<int>(sign ? ~(folded >> 1u) : (folded >> 1u));
     int sample = 0;
@@ -341,8 +342,7 @@ namespace ScarfSparrow::Flac
     auto const prediction = (static_cast<SampleU32>(sample) >> parser.shift()) | negator;
     auto const corrected = prediction + unfolded;
     channel.back() = corrected;
-    std::copy_backward(parser.past.begin(), parser.past.end()-1, parser.past.end());
-    parser.past.front() = static_cast<int>(corrected);
+    parser.record(static_cast<int>(corrected));
     // Reset states.
     parser.pos = 0;
     parser.bitpos() = 0;
@@ -411,6 +411,7 @@ namespace ScarfSparrow::Flac
       if (parser.bitpos() >= parser.bitlen())
       {
         channel.back() = parser_signext(channel.back(), parser.bitlen());
+        parser.log("LinearWarmup", static_cast<int>(channel.back()));
         parser.past[parser.length - parser.pos - 1] = static_cast<int>(channel.back());
         parser.bitpos() = 0;
         parser.pos += 1;
@@ -437,6 +438,7 @@ namespace ScarfSparrow::Flac
       parser.pos += 1;
       if (parser.pos >= 5)
       {
+        parser.log("RightShift", parser.shift());
         parser.state = (parser.shift() >= 15 ? parser.trap() : State::Coefficients);
         parser.pos = 0;
         parser.bitpos() = 0;
@@ -448,6 +450,7 @@ namespace ScarfSparrow::Flac
       if (parser.bitpos() >= parser.bitlen())
       {
         parser.coeffs[parser.pos] = parser_signext(parser.coeffs[parser.pos], parser.bitlen());
+        parser.log("Coefficients", parser.coeffs[parser.pos]);
         parser.pos += 1;
         parser.bitpos() = 0;
       }
@@ -485,6 +488,7 @@ namespace ScarfSparrow::Flac
       parser.bitpos() += 1;
       if (parser.bitpos() >= parser.ricelen())
       {
+        parser.log("ResidueParameter", parser.rice());
         parser.state = (parser.rice() == (1u<<parser.ricelen())-1u) ? State::Escape : State::Residue;
         parser.bitpos() = 0;
         parser.pos = 0;
@@ -561,7 +565,10 @@ namespace ScarfSparrow::Flac
         if (parser.state >= State::Subframe_Line)
         {
           for (int j = 7; j >= 0; --j)
+          {
+            parser.fullbit = static_cast<unsigned char>(j);
             parser_subframe(parser, (ptr[i]>>j)&1u);
+          }
         }
         else
           parser.trap();
@@ -655,16 +662,6 @@ namespace ScarfSparrow::Flac
   }
   void Sink::frameInfo(FrameInfo const& )
   {
-  }
-#pragma endregion
-
-#pragma region "ScarfSparrow/Flac/Parser / namespace-local"
-  void Parser::reserve()
-  {
-    for (auto& v : workbench)
-      v.reserve(65535);
-    for (auto& v : stage)
-      v.reserve(65535);
   }
 #pragma endregion
 

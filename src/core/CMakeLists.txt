@@ -31,6 +31,10 @@ set(ScarfSparrow_Core_SOURCES
   "factory.cpp"
   "factory_util.cpp"
   "factory.hpp"
+  "flacstream.cpp"
+  "flacstream.hpp"
+  "util.cpp"
+  "util.hpp"
 )
 
 add_library(scarfsparrow_core STATIC "${ScarfSparrow_Core_SOURCES}")
@@ -39,5 +43,5 @@ if (UNIX)
   target_link_libraries(scarfsparrow_core PUBLIC "${unix_math}")
 endif ()
 
-target_link_libraries(scarfsparrow_core PRIVATE json11)
+target_link_libraries(scarfsparrow_core PRIVATE json11 PUBLIC scarfsparrow_flac)
 target_compile_features(scarfsparrow_core PUBLIC cxx_std_17)
