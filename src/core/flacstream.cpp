@@ -5,6 +5,7 @@
 #include "../flac/gen.hpp"
 #include "../../deps/json11-master/json11.hpp"
 #include <fstream>
+#include <cstring>
 
 namespace ScarfSparrow
 {
